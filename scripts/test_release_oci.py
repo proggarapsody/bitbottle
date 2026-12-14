@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import call, patch
 
 
 def load(name, filename):
@@ -54,18 +55,45 @@ class OCIContract(unittest.TestCase):
                 oci.inspect_layout(root)
 
 
-    def test_smoke_identity_rejects_docker_config_and_extra_root_reference(self):
+    def test_smoke_uses_config_bytes_with_either_docker_image_id(self):
         smoke = load('smoke', 'smoke-release-candidate.py')
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
-            fixture(root)
-            with self.assertRaisesRegex(RuntimeError, 'Docker image ID'):
-                smoke.verify_oci_identity(root, 'linux_amd64', 'sha256:' + '0' * 64)
+            manifest, _ = fixture(root)
+            blobs = root / 'blobs/sha256'
+            config_digest = json.loads((blobs / manifest['digest'][7:]).read_bytes())['config']['digest']
+            config = (blobs / config_digest[7:]).read_bytes()
+            image = 'proggarapsody/bitbottle:v1.2.3-amd64'
+            # Docker's classic store reports the config digest, while containerd reports a descriptor digest.
+            for image_id in (config_digest, manifest['digest']):
+                with (self.subTest(image_id=image_id),
+                      patch.object(smoke, 'run', side_effect=[image_id + '\n', config]) as run):
+                    actual_id, info = smoke.inspect_docker_image(image, root, 'linux_amd64')
+                    self.assertEqual(actual_id, image_id)
+                    self.assertEqual(info['manifests']['amd64']['manifest_digest'], manifest['digest'])
+                    self.assertEqual(run.call_args_list, [
+                        call('docker', 'image', 'inspect', '--format', '{{.Id}}', image),
+                        call('skopeo', 'inspect', '--raw', '--config', f'docker-daemon:{image}', text=False),
+                    ])
+
+            for returned_config in (b'not JSON', config + b'\n'):
+                with (self.subTest(config=returned_config),
+                      patch.object(smoke, 'run', side_effect=[config_digest, returned_config])):
+                    with self.assertRaisesRegex(RuntimeError, 'Loaded Docker config differs'):
+                        smoke.inspect_docker_image(image, root, 'linux_amd64')
+
+    def test_smoke_rejects_extra_root_reference(self):
+        smoke = load('smoke', 'smoke-release-candidate.py')
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            manifest, _ = fixture(root)
             index = json.loads((root / 'index.json').read_text())
             index['manifests'].append(index['manifests'][0])
             (root / 'index.json').write_text(json.dumps(index))
-            with self.assertRaisesRegex(RuntimeError, 'exactly one'):
-                smoke.verify_oci_identity(root, 'linux_amd64', 'sha256:' + '0' * 64)
+            with patch.object(smoke, 'run', return_value=manifest['digest']) as run:
+                with self.assertRaisesRegex(RuntimeError, 'exactly one'):
+                    smoke.inspect_docker_image('candidate:amd64', root, 'linux_amd64')
+                run.assert_called_once()
 
     def test_oci_digest_cannot_escape_blob_directory(self):
         oci = load('oci', 'release_oci.py')
