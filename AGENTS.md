@@ -27,6 +27,8 @@ Read before designing any new command, interface, package, transport, MCP tool, 
 Choose the project-local Matt Pocock skills in [`.agents/skills/`](.agents/skills/)
 for the requested task. The custom automatic iteration loop is retired; its
 procedures and command adapters are retained as historical evidence.
+Claude discovers the portable `diagnosing-bugs`, `tdd`, and `retro` skills via
+relative symlinks in `.claude/skills/`; keep `.agents/skills/` canonical.
 
 - [`docs/agents/README.md`](docs/agents/README.md) — current knowledge map, skill setup status, and where new knowledge belongs.
 - [`docs/agent-primer.md`](docs/agent-primer.md) — required architectural reading for any subagent implementing a new scope.

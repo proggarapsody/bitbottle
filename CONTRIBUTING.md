@@ -220,6 +220,10 @@ Development skills are installed in [`.agents/skills/`](.agents/skills/), pinned
 to an upstream commit with provenance in `sources.json`. The root `skills/`
 directory remains the Bitbottle consumer skill. See
 [the knowledge map](docs/agents/README.md) for current docs and setup status. For planning and shipment, follow [work tracking](docs/workflows/work-tracking.md); keep GitHub Issues authoritative and the local scope index compact.
+Claude's tracked `diagnosing-bugs`, `tdd`, and `retro` entries under
+`.claude/skills/` are relative symlinks to the canonical folders. Keep skill
+folders canonical under `.agents/skills/`, keep cross-skill references
+repository-root-relative, and keep `retro` explicit-only.
 
 The custom autonomous iteration loop is retired. Its original procedures,
 reports, and early specifications are indexed in [project history](docs/history/README.md).

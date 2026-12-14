@@ -26,3 +26,11 @@ Do not run upstream's global maintainer linking script.
 
 Local extension: for Go test changes, read [tdd/go-testing.md](tdd/go-testing.md)
 for public CLI/MCP contracts, fixture boundaries, and targeted negative controls.
+
+## Claude discovery
+
+`.agents/skills/` is the canonical location. The tracked `.claude/skills/`
+entries for `diagnosing-bugs`, `tdd`, and `retro` are relative directory
+symlinks into that location. Keep skill folders canonical there and use
+repository-root-relative paths for cross-skill dependencies. `retro` remains
+explicit-only.
