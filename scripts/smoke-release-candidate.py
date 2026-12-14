@@ -17,8 +17,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 
 
-def run(*args, env=None, cwd=None):
-    result = subprocess.run(args, env=env, cwd=cwd, text=True, capture_output=True, timeout=45)
+def run(*args, env=None, cwd=None, text=True):
+    result = subprocess.run(args, env=env, cwd=cwd, text=text, capture_output=True, timeout=45)
     if result.returncode:
         raise RuntimeError(f"{args!r} failed: {result.stderr or result.stdout}")
     return result.stdout
@@ -117,16 +117,24 @@ def read_only_provider_call(command, env, config_dir):
         thread.join(timeout=5)
 
 
+def inspect_docker_image(image, layout, target):
+    image_id = run("docker", "image", "inspect", "--format", "{{.Id}}", image).strip()
+    if not re.fullmatch(r"sha256:[a-f0-9]{64}", image_id):
+        raise RuntimeError(f"invalid Docker image ID: {image_id!r}")
+    if layout is None:
+        return image_id, None
 
-def verify_oci_identity(layout, target, image_id):
     spec = importlib.util.spec_from_file_location("release_oci", Path(__file__).with_name("release_oci.py"))
     oci = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(oci)
     info = oci.inspect_layout(layout)
     selected = info["manifests"][target.split("_")[1]]
-    if image_id != selected["config_digest"]:
-        raise RuntimeError("Docker image ID differs from sealed OCI config digest")
-    return info
+    # The containerd image store can report a descriptor digest as the image ID.
+    config = run("skopeo", "inspect", "--raw", "--config", f"docker-daemon:{image}", text=False)
+    config_digest = "sha256:" + hashlib.sha256(config).hexdigest()
+    if config_digest != selected["config_digest"]:
+        raise RuntimeError("Loaded Docker config differs from sealed OCI config digest")
+    return image_id, info
 
 
 def validate_sealed_manifest(path, archive, metadata, target, npm_tarball=None, oci_info=None):
@@ -250,7 +258,7 @@ https.get = (url, callback) => {
         provider_calls += read_only_provider_call(["node", str(wrapper)], env, root / "npm-config")
         mcp(["node", str(wrapper), "mcp", "serve"], env)
 
-        image_digest = None
+        image_id = None
         oci_info = None
         if args.docker_image:
             if args.artifacts:
@@ -260,15 +268,10 @@ https.get = (url, callback) => {
                            and item.get("goos") == "linux" and item.get("goarch") == args.target.split("_")[1]]
                 if len(matches) != 1:
                     raise RuntimeError("Docker image is not the selected Linux GoReleaser artifact")
-            image_digest = run("docker", "image", "inspect", "--format", "{{.Id}}",
-                               args.docker_image).strip()
-            if not image_digest.startswith("sha256:"):
-                raise RuntimeError(f"invalid Docker image ID: {image_digest!r}")
-            if args.oci_layout:
-                oci_info = verify_oci_identity(args.oci_layout, args.target, image_digest)
-                if args.candidate_manifest:
-                    validate_sealed_manifest(args.candidate_manifest, archive, release_metadata,
-                                             args.target, npm_tarball, oci_info)
+            image_id, oci_info = inspect_docker_image(args.docker_image, args.oci_layout, args.target)
+            if oci_info and args.candidate_manifest:
+                validate_sealed_manifest(args.candidate_manifest, archive, release_metadata,
+                                         args.target, npm_tarball, oci_info)
             container_id = run("docker", "create", args.docker_image).strip()
             try:
                 image_binary = root / "image-bitbottle"
@@ -293,7 +296,7 @@ https.get = (url, callback) => {
                           "mcp_tools": tools,
                           "read_only_fixture_calls": provider_calls,
                           "docker_image": args.docker_image,
-                          "docker_image_id": image_digest,
+                          "docker_image_id": image_id,
                           "evidence_scope": "sealed-candidate; publish consumes same files" if args.oci_layout and args.candidate_manifest else "snapshot-only; publication rebuilds separately"}))
 
 
