@@ -68,9 +68,9 @@ const (
 	CodePRAutoMergeUnavailable ErrorCode = "pr.automerge.unavailable"
 	// CodePRAutoMergeBetaDisabled is retained for error-code compatibility.
 	// Its name does not establish the availability or requirements of a Cloud API.
-	CodePRAutoMergeBetaDisabled ErrorCode = "pr.automerge.beta_disabled"
-	CodePRMergeQueueRequired    ErrorCode = "pr.merge.queue_required"
-	CodePRMergeQueueUnconfirmed ErrorCode = "pr.merge.queue_unconfirmed"
+	CodePRAutoMergeBetaDisabled  ErrorCode = "pr.automerge.beta_disabled"
+	CodePRMergeQueueEntryMissing ErrorCode = "pr.merge.queue_entry_missing"
+	CodePRMergeQueueUnconfirmed  ErrorCode = "pr.merge.queue_unconfirmed"
 	// CodePRTerminalState is returned when a mutation is attempted on a pull
 	// request that is already in a terminal state (DECLINED, MERGED, SUPERSEDED).
 	CodePRTerminalState ErrorCode = "pr.terminal_state"
@@ -117,7 +117,7 @@ var AllCodes = []ErrorCode{
 	CodePRReviewerUnknown,
 	CodePRAutoMergeBetaDisabled,
 	CodePRAutoMergeUnavailable,
-	CodePRMergeQueueRequired,
+	CodePRMergeQueueEntryMissing,
 	CodePRMergeQueueUnconfirmed,
 	CodePRTerminalState,
 	CodeBranchProtected,

@@ -459,8 +459,7 @@ type CloudMergePullRequest struct {
 
 // CloudMergeQueue defines model for CloudMergeQueue.
 type CloudMergeQueue struct {
-	State string `json:"state"`
-	UUID  string `json:"uuid"`
+	UUID string `json:"uuid"`
 }
 
 // CloudMergeQueueReference defines model for CloudMergeQueueReference.
@@ -630,8 +629,10 @@ type CloudPullRequest struct {
 	Draft bool `json:"draft"`
 
 	// ID Pull request ID
-	ID        int                        `json:"id"`
-	Links     CloudPullRequestLinks      `json:"links"`
+	ID    int                   `json:"id"`
+	Links CloudPullRequestLinks `json:"links"`
+
+	// Queued Whether the pull request is in a merge queue
 	Queued    *bool                      `json:"queued,omitempty"`
 	Reviewers []CloudPullRequestReviewer `json:"reviewers"`
 
@@ -662,7 +663,6 @@ type CloudQueuedPullRequest struct {
 
 	// Pullrequest A Bitbucket Cloud pull request
 	Pullrequest *CloudPullRequest `json:"pullrequest,omitempty"`
-	Status      *string           `json:"status,omitempty"`
 }
 
 // CloudRepo A Bitbucket Cloud repository

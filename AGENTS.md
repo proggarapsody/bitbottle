@@ -69,7 +69,7 @@ Single-context: root `GLOSSARY.md` (created lazily) and existing `docs/adr/`. Se
 ## Key rules for AI agents
 
 - **Branch + commits:** Start `feature/*` / `fix/*` / `docs/*` / `chore/*` branches from `main`, then open a PR to `main`. Never push directly to `main`. Use Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`).
-- **Cloud acceptance:** Keep credentials only in the `cloud-acceptance` GitHub Environment restricted to `main`; use separate bootstrap and actor credentials. Clean up only resources owned by the run manifest and verify cleanup independently. Skips never count as a live pass, and the actor account cannot serve as an independent reviewer. The Cloud merge queue draft uses a separate acceptance lane. See [acceptance](docs/workflows/acceptance.md#official-cloud-merge-queue-acceptance) for prerequisites and rollout blockers.
+- **Cloud acceptance:** Keep credentials only in the `cloud-acceptance` GitHub Environment restricted to `main`; use separate bootstrap and actor credentials. Clean up only resources owned by the run manifest and verify cleanup independently. Skips never count as a live pass, and the actor account cannot serve as an independent reviewer. Cloud merge queue observation and cancellation use a separate acceptance lane with an operator-staged fixture. See [acceptance](docs/workflows/acceptance.md#official-cloud-merge-queue-acceptance) for setup and required checks.
 - **Lint:** `make setup` once per clone, then `make lint` before pushing. The pre-push hook runs lint; the pre-commit hook checks gofmt.
 - **HTTP:** use `http.NewRequestWithContext` + `client.Do` — never `client.Get/Head/Post` (`noctx` linter).
 - **Output:** always via `f.IOStreams`, never `os.Stdout`/`fmt.Println`.

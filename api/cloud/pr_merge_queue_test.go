@@ -1,7 +1,6 @@
 package cloud_test
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -12,71 +11,6 @@ import (
 	"github.com/proggarapsody/bitbottle/api/backend"
 	"github.com/proggarapsody/bitbottle/api/cloud"
 )
-
-func TestEnableAutoMerge_RequiresActiveQueueBeforeAnyWrite(t *testing.T) {
-	writes := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			writes++
-			w.WriteHeader(202)
-			return
-		}
-		switch r.URL.Path {
-		case "/repositories/ws/repo/pullrequests/42":
-			_, _ = w.Write([]byte(`{"id":42,"state":"OPEN","destination":{"branch":{"name":"main"}}}`))
-		case "/repositories/ws/repo/merge-queues":
-			require.Equal(t, "main", r.URL.Query().Get("target_branch"))
-			_, _ = w.Write([]byte(`{"values":[{"uuid":"q","state":"PAUSED"}]}`))
-		default:
-			t.Errorf("unexpected path %s", r.URL.Path)
-			w.WriteHeader(404)
-		}
-	}))
-	defer srv.Close()
-	err := cloud.NewClient(srv.Client(), srv.URL, "tok", "").EnableAutoMerge("ws", "repo", 42, "merge")
-	require.Error(t, err)
-	require.Zero(t, writes, "a missing active queue must never fall through to ordinary merge")
-}
-
-func TestMergePR_DoesNotReportQueuedPullRequestAsMerged(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusAccepted)
-		_, _ = w.Write([]byte(`{"id":42,"state":"OPEN","queued":true}`))
-	}))
-	defer srv.Close()
-	_, err := cloud.NewClient(srv.Client(), srv.URL, "tok", "").MergePR("ws", "repo", 42, backend.MergePRInput{})
-	require.Error(t, err)
-}
-
-func TestEnableAutoMerge_VerifiesOfficialQueueAfterEmptyAcceptedResponse(t *testing.T) {
-	for _, tc := range []struct{ strategy, wire string }{{"merge", "merge_commit"}, {"squash", "squash"}, {"rebase", "rebase_merge"}} {
-		t.Run(tc.strategy, func(t *testing.T) {
-			checked := false
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				switch r.URL.Path {
-				case "/repositories/ws/repo/pullrequests/42":
-					_, _ = w.Write([]byte(`{"id":42,"state":"OPEN","destination":{"branch":{"name":"main"}}}`))
-				case "/repositories/ws/repo/merge-queues":
-					_, _ = w.Write([]byte(`{"values":[{"uuid":"q","state":"ACTIVE"}]}`))
-				case "/repositories/ws/repo/pullrequests/42/merge":
-					var body map[string]string
-					require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
-					require.Equal(t, tc.wire, body["merge_strategy"])
-					w.WriteHeader(202)
-				case "/repositories/ws/repo/merge-queues/q/queue/42":
-					checked = true
-					_, _ = w.Write([]byte(`{"status":"QUEUED","pullrequest":{"id":42}}`))
-				default:
-					t.Errorf("unexpected path %s", r.URL.Path)
-					w.WriteHeader(404)
-				}
-			}))
-			defer srv.Close()
-			require.NoError(t, cloud.NewClient(srv.Client(), srv.URL, "tok", "").EnableAutoMerge("ws", "repo", 42, tc.strategy))
-			require.True(t, checked)
-		})
-	}
-}
 
 func TestDisableAutoMerge_VerifiesRemovalFromDrainingQueueAndOpenPR(t *testing.T) {
 	for _, tc := range []struct {
@@ -153,50 +87,77 @@ func TestDisableAutoMerge_PreservesAuthenticationFailure(t *testing.T) {
 	require.ErrorIs(t, err, backend.ErrAuth)
 }
 
-func TestEnableAutoMerge_AcceptsMergeCompletedBeforeMembershipRead(t *testing.T) {
-	merged := false
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/repositories/ws/repo/pullrequests/42":
-			state := "OPEN"
-			if merged {
-				state = "MERGED"
-			}
-			_, _ = fmt.Fprintf(w, `{"id":42,"state":%q,"destination":{"branch":{"name":"main"}}}`, state)
-		case "/repositories/ws/repo/merge-queues":
-			_, _ = w.Write([]byte(`{"values":[{"uuid":"q","state":"ACTIVE"}]}`))
-		case "/repositories/ws/repo/pullrequests/42/merge":
-			merged = true
-			w.WriteHeader(202)
-		default:
-			w.WriteHeader(404)
-		}
-	}))
-	defer srv.Close()
-	require.NoError(t, cloud.NewClient(srv.Client(), srv.URL, "tok", "").EnableAutoMerge("ws", "repo", 42, "merge"))
-}
-
-func TestEnableAutoMerge_DoesNotConfirmRemovingOrMalformedMembership(t *testing.T) {
-	for _, item := range []string{`{"status":"REMOVING","pullrequest":{"id":42}}`, `{"status":"QUEUED","pullrequest":{"id":99}}`, `{"status":"QUEUED"}`, `{"status":"QUEUED","pullrequest":{"id":42},"merge_queue":{"uuid":"other"}}`} {
+func TestDisableAutoMerge_RejectsMismatchedItemBeforeDeleting(t *testing.T) {
+	for _, item := range []string{`{"pullrequest":{"id":99}}`, `{"merge_queue":{"uuid":"other"},"pullrequest":{"id":42}}`} {
 		t.Run(item, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			client, _ := newCloudClient(t, func(w http.ResponseWriter, r *http.Request) {
+				require.Equal(t, http.MethodGet, r.Method)
 				switch r.URL.Path {
 				case "/repositories/ws/repo/pullrequests/42":
-					_, _ = w.Write([]byte(`{"id":42,"state":"OPEN","destination":{"branch":{"name":"main"}}}`))
+					fmt.Fprint(w, `{"id":42,"state":"OPEN","queued":true,"destination":{"branch":{"name":"main"}}}`)
 				case "/repositories/ws/repo/merge-queues":
-					_, _ = w.Write([]byte(`{"values":[{"uuid":"q","state":"ACTIVE"}]}`))
-				case "/repositories/ws/repo/pullrequests/42/merge":
-					w.WriteHeader(202)
+					fmt.Fprint(w, `{"values":[{"uuid":"q"}]}`)
+				case "/repositories/ws/repo/merge-queues/q/queue/42":
+					fmt.Fprint(w, item)
 				default:
-					_, _ = w.Write([]byte(item))
+					t.Errorf("unexpected request: %s %s", r.Method, r.URL)
 				}
-			}))
-			defer srv.Close()
-			err := cloud.NewClient(srv.Client(), srv.URL, "tok", "").EnableAutoMerge("ws", "repo", 42, "merge")
-			require.Error(t, err)
+			})
 			var de *backend.DomainError
-			require.ErrorAs(t, err, &de)
+			require.ErrorAs(t, client.DisableAutoMerge("ws", "repo", 42), &de)
 			require.Equal(t, backend.CodePRMergeQueueUnconfirmed, de.Code)
+		})
+	}
+}
+
+func TestDisableAutoMerge_RejectsMismatchedPullRequestBeforeDeleting(t *testing.T) {
+	client, _ := newCloudClient(t, func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, http.MethodGet, r.Method)
+		require.Equal(t, "/repositories/ws/repo/pullrequests/42", r.URL.Path)
+		fmt.Fprint(w, `{"id":99,"state":"OPEN","queued":true,"destination":{"branch":{"name":"main"}}}`)
+	})
+	var de *backend.DomainError
+	require.ErrorAs(t, client.DisableAutoMerge("ws", "repo", 42), &de)
+	require.Equal(t, backend.CodePRMergeQueueUnconfirmed, de.Code)
+}
+
+func TestDisableAutoMerge_DoesNotClaimCancellationWhenEntryDisappears(t *testing.T) {
+	for _, tc := range []struct {
+		name                 string
+		vanishesBeforeDelete bool
+	}{
+		{name: "already absent"},
+		{name: "vanishes before DELETE", vanishesBeforeDelete: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var deletes int
+			client, _ := newCloudClient(t, func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/repositories/ws/repo/pullrequests/42":
+					fmt.Fprintf(w, `{"id":42,"state":"OPEN","queued":%t,"destination":{"branch":{"name":"main"}}}`, tc.vanishesBeforeDelete && deletes == 0)
+				case "/repositories/ws/repo/merge-queues":
+					fmt.Fprint(w, `{"values":[{"uuid":"q"}]}`)
+				case "/repositories/ws/repo/merge-queues/q/queue/42":
+					if r.Method == http.MethodDelete {
+						deletes++
+						http.NotFound(w, r)
+					} else if tc.vanishesBeforeDelete && deletes == 0 {
+						fmt.Fprint(w, `{"pullrequest":{"id":42}}`)
+					} else {
+						http.NotFound(w, r)
+					}
+				default:
+					t.Errorf("unexpected request: %s %s", r.Method, r.URL)
+				}
+			})
+			var de *backend.DomainError
+			require.ErrorAs(t, client.DisableAutoMerge("ws", "repo", 42), &de)
+			require.Equal(t, backend.CodePRMergeQueueEntryMissing, de.Code)
+			if tc.vanishesBeforeDelete {
+				require.Equal(t, 1, deletes)
+			} else {
+				require.Zero(t, deletes)
+			}
 		})
 	}
 }

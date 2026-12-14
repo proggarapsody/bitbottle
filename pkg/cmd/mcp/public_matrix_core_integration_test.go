@@ -17,7 +17,6 @@ import (
 	"github.com/mark3labs/mcp-go/client"
 	"github.com/mark3labs/mcp-go/client/transport"
 	mcplib "github.com/mark3labs/mcp-go/mcp"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/proggarapsody/bitbottle/api/backend"
@@ -223,23 +222,12 @@ func newCoreFixture(t *testing.T, host string) *testhelpers.FakeClient {
 			requests := 0
 			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				requests++
-				w.Header().Set("Content-Type", "application/json")
-				assert.Equal(t, http.MethodGet, r.Method)
-				switch r.URL.Path {
-				case "/2.0/repositories/" + matrixProject + "/" + matrixRepo + "/pullrequests/77":
-					fmt.Fprint(w, `{"id":77,"state":"OPEN","destination":{"branch":{"name":"main"}}}`)
-				case "/2.0/repositories/" + matrixProject + "/" + matrixRepo + "/merge-queues":
-					assert.Equal(t, "main", r.URL.Query().Get("target_branch"))
-					fmt.Fprint(w, `{"values":[]}`)
-				default:
-					t.Errorf("unexpected provider request %s", r.URL)
-					w.WriteHeader(http.StatusInternalServerError)
-				}
+				w.WriteHeader(http.StatusInternalServerError)
 			}))
 			defer srv.Close()
 			client := cloud.NewClient(srv.Client(), srv.URL+"/2.0", "test-token", "")
 			err := client.EnableAutoMerge(ns, slug, id, strategy)
-			require.Equal(t, 2, requests, "Cloud auto-merge must inspect the destination without sending a mutation")
+			require.Zero(t, requests, "Cloud auto-merge rejection must not make HTTP requests")
 			return err
 		}
 
@@ -479,8 +467,8 @@ func coreProviderScenario(t *testing.T, s *stdioSession, host string) {
 	require.Equal(t, merged, getPR(42))
 	coreRecord(t, "merge_pr", host, "error", "id", "strategy")
 	if host == matrixCloudHost {
-		hints := matrixCallError(t, s, "merge_pr", matrixWith(matrixWith(prArgs(77), "auto", true), "auto_strategy", "rebase"), "pr.merge.queue_required", "", "77")
-		require.Contains(t, strings.Join(hints, " "), "activate a Bitbucket merge queue")
+		hints := matrixCallError(t, s, "merge_pr", matrixWith(matrixWith(prArgs(77), "auto", true), "auto_strategy", "rebase"), "pr.automerge.unavailable", "", "77")
+		require.Contains(t, strings.Join(hints, " "), "--merge")
 		require.Nil(t, getPR(77).AutoMerge)
 		coreRecord(t, "merge_pr", host, "error", "auto", "auto_strategy")
 	} else {

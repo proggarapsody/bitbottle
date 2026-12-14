@@ -385,29 +385,6 @@ func TestMergePR_CallsClientWithStrategy(t *testing.T) {
 	assertJSONContains(t, result, "MERGED", "")
 }
 
-func TestMergePR_ClassicAutoMergePreservesResponseWithoutReadback(t *testing.T) {
-	t.Parallel()
-	var enabled bool
-	fake := &testhelpers.FakeClient{
-		EnableAutoMergeFn: func(ns, slug string, id int, strategy string) error {
-			assert.Equal(t, "MYPROJ", ns)
-			assert.Equal(t, "my-repo", slug)
-			assert.Equal(t, 7, id)
-			assert.Equal(t, "rebase", strategy)
-			enabled = true
-			return nil
-		},
-	}
-	h := newHandlersWithFake(t, singleHostConfig, fake)
-	result, err := h.mergePR(context.Background(), makeReq(map[string]any{
-		"project": "MYPROJ", "slug": "my-repo", "id": float64(7), "auto": true,
-		"auto_strategy": "rebase",
-	}))
-	require.NoError(t, err)
-	assert.True(t, enabled)
-	assert.JSONEq(t, `{"queued":true,"strategy":"rebase"}`, extractText(t, result))
-}
-
 // ---- approve_pr ----
 
 func TestApprovePR_CallsClientAndReturnsEmpty(t *testing.T) {

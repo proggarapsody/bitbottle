@@ -133,6 +133,11 @@ All listing commands support `--json fields`, `--jq expr`, `--limit N`, `--hostn
 
 ### Pull Requests
 
+Cloud `pr view` and MCP `get_pr` show existing merge queue membership.
+Use `pr merge ID --auto-off` to cancel a queued Cloud pull request and confirm
+it is still open. Cloud `pr merge --auto` and MCP `merge_pr` with `auto=true`
+return `pr.automerge.unavailable` before contacting Bitbucket.
+
 ```bash
 # Open PRs in current repo
 bitbottle pr list
@@ -148,8 +153,6 @@ bitbottle pr checkout 42
 bitbottle pr approve 42
 bitbottle pr merge 42 --squash --delete-branch
 
-# Cloud: add a PR to the destination branch's active merge queue
-bitbottle pr merge 42 --auto --squash
 # Cloud: remove a queued PR; check its state because the merge may have completed
 bitbottle pr merge 42 --auto-off
 
@@ -205,10 +208,7 @@ bitbottle pr suggestion apply 42 COMMENT_ID SUGGESTION_ID
 bitbottle pr suggestion apply 42 COMMENT_ID SUGGESTION_ID --preview   # show without applying
 ```
 
-Bitbucket Cloud merge queues require a paid Standard or Premium plan, Pipelines,
-and queue configuration in `bitbucket-pipelines.yml`. `--auto` requires an
-active queue on the destination branch; it does not wait for an existing build
-to pass. See [PR lifecycle](skills/references/pr.md) for queue behavior.
+See [PR lifecycle](skills/references/pr.md) for merge queue behavior.
 
 ### Repos & Branches
 

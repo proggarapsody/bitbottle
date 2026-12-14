@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -174,34 +175,19 @@ func TestPublicCriticalCommitFilesFromCurrentRepo(t *testing.T) {
 	}
 }
 
-// Without an active Cloud queue neither flag may submit a mutation.
-func TestPublicCriticalCloudAutoMergeRequiresQueue(t *testing.T) {
+// Keep Cloud queue submission disabled at the public CLI boundary.
+func TestPublicCriticalCloudAutoMergeUnavailable(t *testing.T) {
 	p := matrixProviders[0]
-	const repo = "/repositories/TEAM/service"
-	for _, flag := range []string{"--auto", "--auto-off"} {
-		t.Run(flag, func(t *testing.T) {
-			var requests []string
-			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				requests = append(requests, r.Method+" "+r.URL.Path)
-				w.Header().Set("Content-Type", "application/json")
-				switch r.URL.Path {
-				case p.apiRoot + repo + "/pullrequests/47":
-					fmt.Fprint(w, `{"id":47,"state":"OPEN","destination":{"branch":{"name":"main"}}}`)
-				case p.apiRoot + repo + "/merge-queues":
-					require.Equal(t, "main", r.URL.Query().Get("target_branch"))
-					fmt.Fprint(w, `{"values":[]}`)
-				default:
-					t.Errorf("unexpected provider request: %s %s", r.Method, r.URL)
-					w.WriteHeader(http.StatusInternalServerError)
-				}
-			}))
-			t.Cleanup(srv.Close)
-			out, err := matrixCLI(t, p, srv, "pr", "merge", "47", "--repo", p.host+"/TEAM/service", flag)
-			require.ErrorIs(t, err, backend.ErrConflict)
-			require.Equal(t, []string{"GET " + p.apiRoot + repo + "/pullrequests/47", "GET " + p.apiRoot + repo + "/merge-queues"}, requests)
-			require.Empty(t, out)
-			checkMatrixError(t, err, backend.CodePRMergeQueueRequired, "active merge queue", "activate")
-			qamatrix.Record(t, qamatrix.Scenario{Operation: "cli:bitbottle pr merge", Backend: "cloud", Outcome: "error", Assertions: []string{"error", "input", "effect"}, Flags: []string{flag}})
-		})
-	}
+	var requests atomic.Int32
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+	out, err := matrixCLI(t, p, srv, "pr", "merge", "47", "--repo", p.host+"/TEAM/service", "--auto")
+	require.ErrorIs(t, err, backend.ErrUnsupportedOnHost)
+	require.Zero(t, requests.Load())
+	require.Empty(t, out)
+	checkMatrixError(t, err, backend.CodePRAutoMergeUnavailable, "auto-merge", "--merge")
+	qamatrix.Record(t, qamatrix.Scenario{Operation: "cli:bitbottle pr merge", Backend: "cloud", Outcome: "error", Assertions: []string{"error", "input", "effect"}, Flags: []string{"--repo", "--auto"}})
 }

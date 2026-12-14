@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -84,8 +85,6 @@ func TestQueueAcceptanceCleansOwnedRepoAfterSeedFailure(t *testing.T) {
 			t.Error("unexpected bootstrap credential")
 		}
 		switch {
-		case strings.Contains(r.URL.Path, "/acceptance-sandbox/pipelines/"):
-			_, _ = io.WriteString(w, `{"values":[]}`)
 		case r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/pullrequests"):
 			_, _ = io.WriteString(w, `{"values":[]}`)
 		case r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/src"):
@@ -134,30 +133,139 @@ func TestQueueAcceptanceCleansOwnedRepoAfterSeedFailure(t *testing.T) {
 	}
 }
 
-func TestQueueAcceptanceRejectsMissingPipelineScopeBeforeProvisioning(t *testing.T) {
-	var requests int
+func TestQueueAcceptanceRejectsUnexpectedMergeAndCleansUp(t *testing.T) {
+	var marker, branch, slug string
+	var exists, deleted bool
+	var operatorStaged atomic.Bool
+	const uuid = "{fixture}"
+	const id = 42
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requests++
-		if r.Method != "GET" || !strings.HasSuffix(r.URL.Path, "/acceptance-sandbox/pipelines/") {
-			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		if r.Header.Get("Authorization") != "Bearer bootstrap" {
+			t.Error("unexpected bootstrap credential")
 		}
-		w.WriteHeader(http.StatusForbidden)
+		path := r.URL.Path
+		if slug == "" {
+			slug = path
+		}
+		switch {
+		case r.Method == http.MethodGet && path == slug:
+			if !exists {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			_, _ = fmt.Fprintf(w, `{"uuid":%q,"description":%q}`, uuid, marker)
+		case r.Method == http.MethodPost && path == slug:
+			var body struct {
+				Description string `json:"description"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Error(err)
+			}
+			marker = body.Description
+			branch = sourceBranch(strings.TrimPrefix(marker, "bitbottle-qa-run:"))
+			exists = true
+			_, _ = fmt.Fprintf(w, `{"uuid":%q}`, uuid)
+		case r.Method == http.MethodPost && (path == slug+"/src" || path == slug+"/refs/branches"):
+			w.WriteHeader(http.StatusCreated)
+		case r.Method == http.MethodGet && path == slug+"/commit/main":
+			_, _ = io.WriteString(w, `{"hash":"initial-main"}`)
+		case r.Method == http.MethodPost && path == slug+"/pullrequests":
+			_, _ = fmt.Fprintf(w, `{"id":%d}`, id)
+		case r.Method == http.MethodGet && path == fmt.Sprintf("%s/pullrequests/%d", slug, id):
+			state := "OPEN"
+			if operatorStaged.Load() {
+				state = "MERGED"
+			}
+			_, _ = fmt.Fprintf(w, `{"id":%d,"title":%q,"description":%q,"state":%q,"source":{"branch":{"name":%q}},"destination":{"branch":{"name":"main"}}}`, id, queuePRTitle, marker, state, branch)
+		case r.Method == http.MethodGet && path == slug+"/pullrequests":
+			_, _ = io.WriteString(w, `{"values":[]}`)
+		case r.Method == http.MethodDelete && path == slug:
+			deleted = true
+			exists = false
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+		}
 	}))
 	defer server.Close()
 	binary, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
-	cfg := Config{BootstrapToken: "bootstrap", ActorToken: "actor", Email: "fixture@example.com", Workspace: "bitbottle-qa-lab", Project: "BBQA", ReportDir: dir, Binary: binary, BaseURL: server.URL}
-	report, err := RunMergeQueue(context.Background(), cfg, io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "read:pipeline:bitbucket") || requests != 1 {
-		t.Fatalf("unexpected preflight result: %v requests=%d", err, requests)
+	cfg := Config{BootstrapToken: "bootstrap", ActorToken: "actor", Email: "fixture@example.com", Workspace: "bitbottle-qa-lab", Project: "BBQA", ReportDir: t.TempDir(), Binary: binary, BaseURL: server.URL}
+	progress := queueProgressWriter(func(p []byte) (int, error) {
+		if !strings.Contains(string(p), "/pull-requests/42") {
+			t.Fatalf("operator did not receive the exact fixture PR URL: %q", p)
+		}
+		operatorStaged.Store(true)
+		return len(p), nil
+	})
+	report, err := RunMergeQueue(context.Background(), cfg, progress)
+	if err == nil || !strings.Contains(err.Error(), "must remain OPEN") || !deleted || report.Cleanup.Status != "pass" || report.Status == "pass" {
+		t.Fatalf("err=%v deleted=%t report=%+v", err, deleted, report)
 	}
-	if report.Status != "infrastructure_failure" || report.Checks["bootstrap_pipeline_read"].Status != "fail" {
-		t.Fatalf("invalid report: %+v", report)
+	m, err := ReadManifest(report.Manifest)
+	if err != nil || len(m.Resource.PRIDs) != 1 || m.Resource.PRIDs[0] != id {
+		t.Fatalf("manifest=%+v err=%v", m, err)
 	}
-	if _, err = os.Stat(filepath.Join(dir, "manifest.json")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("scope failure created an ownership manifest")
+}
+
+type queueProgressWriter func([]byte) (int, error)
+
+func (w queueProgressWriter) Write(p []byte) (int, error) { return w(p) }
+
+func TestQueueCancellationRequiresExactCLIConfirmation(t *testing.T) {
+	for _, tc := range []struct {
+		name, stdout string
+		wantSuccess  bool
+	}{
+		{name: "fixture confirmed", stdout: "Cancelled auto-merge for pull request #42", wantSuccess: true},
+		{name: "no confirmation", stdout: "Pull request #42 is no longer queued"},
+		{name: "another PR", stdout: "Cancelled auto-merge for pull request #7"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			binary := filepath.Join(t.TempDir(), "bitbottle")
+			script := "#!/bin/sh\n[ \"$*\" = 'pr merge 42 --repo bitbottle-qa-lab/bbqa-queue-fixture --auto-off' ] || exit 1\n" +
+				"printf '%s\\n' '" + tc.stdout + "'\n"
+			if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
+				t.Fatal(err)
+			}
+			fixture := queueFixture{id: 42}
+			err := fixture.cancelCLI(context.Background(), Config{Binary: binary}, "bitbottle-qa-lab/bbqa-queue-fixture")
+			if tc.wantSuccess && err != nil {
+				t.Fatal(err)
+			}
+			if !tc.wantSuccess && (err == nil || !strings.Contains(err.Error(), "did not confirm cancellation")) {
+				t.Fatalf("cancellation returned %v", err)
+			}
+		})
+	}
+}
+
+func TestQueueFixtureRejectsEntryNearNaturalExpiry(t *testing.T) {
+	const root = "/repositories/bitbottle-qa-lab/bbqa-queue-fixture"
+	fixture := queueFixture{repoPath: root, id: 42, marker: "manifest marker", source: "acceptance/fixture", head: "initial-main"}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case root + "/pullrequests/42":
+			_, _ = fmt.Fprintf(w, `{"id":42,"title":%q,"description":%q,"state":"OPEN","queued":true,"source":{"branch":{"name":%q}},"destination":{"branch":{"name":"main"}}}`, queuePRTitle, fixture.marker, fixture.source)
+		case root + "/commit/main":
+			_, _ = io.WriteString(w, `{"hash":"initial-main"}`)
+		case root + "/merge-queues/queue-1/queue/42":
+			_, _ = fmt.Fprintf(w, `{"queued_on":%q,"pullrequest":{"id":42}}`, time.Now().Add(-2*time.Minute).UTC().Format(time.RFC3339))
+		default:
+			t.Errorf("unexpected queue fixture read %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	api, err := newAPI(server.URL, "bootstrap")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = fixture.verify(context.Background(), api, "queue-1", true)
+	if err == nil || !strings.Contains(err.Error(), "within the previous 45 seconds") {
+		t.Fatalf("stale entry returned %v", err)
 	}
 }

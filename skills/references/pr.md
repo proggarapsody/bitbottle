@@ -7,7 +7,7 @@ bitbottle pr list   [PROJ/repo] [--state open|closed|merged]   # default: open
 bitbottle pr view   42 [--web]
 bitbottle pr create --title "x" --base main [--body "x"] [--draft] [--head BRANCH]
 bitbottle pr merge  42 [--merge|--squash|--rebase] [--delete-branch]
-bitbottle pr merge  42 --auto [--squash|--rebase]          # request auto-merge (Cloud: active queue)
+bitbottle pr merge  42 --auto [--squash|--rebase]          # Server/DC: request auto-merge
 bitbottle pr merge  42 --auto-off                          # cancel request (Cloud: remove from queue)
 bitbottle pr approve   42
 bitbottle pr unapprove 42
@@ -145,22 +145,19 @@ Flags: `--user ACCOUNT_ID` (required), plus exactly one of `--approve`,
   `--delete-branch` removes the source branch on the remote after an
   immediate merge (Cloud only auto-deletes locally; Server/DC needs a
   separate `git push`).
-- `pr merge --auto` requests automatic merge; strategy defaults to `merge`.
-  Pass `--squash` or `--rebase` to override. On Bitbucket Cloud, it adds the
-  PR to an active merge queue; the destination branch must have an active queue
-  configured. Merge queues require a paid Standard or Premium plan, Pipelines,
-  and queue configuration in `bitbucket-pipelines.yml`. Without an active
-  queue, the command returns `pr.merge.queue_required` before submitting a merge.
-- On Server/DC, `--auto` uses the classic `autoMerge` field in the versioned
-  merge request to ask the server to merge when checks pass. `--auto-off`
-  cancels that request. On Cloud, `--auto-off` removes the PR from its merge
-  queue. Check the PR state because a queued merge may already have completed.
-- On Cloud, running a regular `pr merge` when the PR is already queued
-  returns `pr.merge.pending` and preserves queue membership. On Server/DC,
-  a TTY prompts before cancelling automatic merge, and non-TTY cancels the
-  automatic merge before submitting the regular merge.
-- `pr view` shows queue membership when the provider exposes it. Bitbucket
-  Cloud does not expose the queued merge strategy through the PR read API.
+- On Server/DC, `pr merge --auto` requests auto-merge when checks pass.
+  Pass `--squash` or `--rebase` to override the default `merge` strategy.
+  `--auto-off` cancels that request. An ordinary merge of an auto-merge PR
+  prompts before cancellation on a TTY and cancels first in non-TTY mode.
+- On Cloud, `pr view` and MCP `get_pr` expose merge queue membership through
+  auto-merge status. The Cloud PR read API omits the queued merge strategy.
+  CLI `pr merge --auto-off` cancels a queue entry and checks that the PR
+  remains open. If the entry has already gone, the command returns
+  `pr.merge.queue_entry_missing`. If it cannot confirm cancellation, check
+  `pr view` and the Bitbucket queue before retrying.
+- An ordinary Cloud CLI merge of a queued PR uses the existing merge task.
+  It returns `pr.merge.pending` while completion is unconfirmed. Cloud `--auto` and MCP
+  `merge_pr auto=true` return `pr.automerge.unavailable` before HTTP.
 - `pr request-changes` is Cloud-only — Server/DC has no API for it.
 
 ## Automation pattern

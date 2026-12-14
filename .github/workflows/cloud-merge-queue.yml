@@ -1,4 +1,4 @@
-name: Cloud merge queue acceptance
+name: Cloud merge queue observation and cancellation
 
 on:
   workflow_dispatch:
@@ -28,17 +28,17 @@ jobs:
           echo "trusted=true" >> "$GITHUB_OUTPUT"
 
   acceptance:
-    name: Verify official Cloud merge queue
+    name: Verify Cloud queue observation and cancellation
     needs: trust-check
     if: needs.trust-check.outputs.trusted == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     environment: cloud-acceptance
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
       - name: Build CLI and acceptance runner from selected commit
@@ -56,7 +56,6 @@ jobs:
           BB_CLOUD_EMAIL: ${{ secrets.BB_CLOUD_EMAIL }}
           BB_CLOUD_WORKSPACE: bitbottle-qa-lab
           BB_CLOUD_PROJECT: BBQA
-          # Bootstrap credential additionally needs read:pipeline:bitbucket for live evidence.
           BB_ACCEPTANCE_SHA: ${{ github.sha }}
           BB_ACCEPTANCE_REPORT_DIR: ${{ runner.temp }}/cloud-merge-queue-${{ github.run_id }}-${{ github.run_attempt }}
         run: "$RUNNER_TEMP/cloud-merge-queue"

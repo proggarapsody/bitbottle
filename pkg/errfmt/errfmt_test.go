@@ -303,7 +303,7 @@ func TestCatalogue_CoversAllPublishedCodes(t *testing.T) {
 			}
 			// Release-level capability errors do not depend on a host.
 			if code == backend.CodePRAutoMergeUnavailable || code == backend.CodePRAutoMergeBetaDisabled {
-				if !strings.Contains(got, "Cloud auto-merge is unavailable in this release.") {
+				if !strings.Contains(got, "Cloud auto-merge submission is unavailable in this release.") {
 					t.Errorf("code %q did not use its catalogue title: %q", code, got)
 				}
 			} else if !strings.Contains(got, "h.example") {
@@ -413,7 +413,7 @@ func TestRender_CloudAutoMergeUnavailableOffersSupportedAlternatives(t *testing.
 		Code: backend.CodePRAutoMergeUnavailable,
 	})
 	got := ios.ErrOut.(*bytes.Buffer).String()
-	for _, want := range []string{"Cloud auto-merge is unavailable in this release.", "bitbottle pr merge ID --merge", "bitbottle pr merge ID --squash", "bitbottle pr merge ID --rebase", "Bitbucket web UI"} {
+	for _, want := range []string{"Cloud auto-merge submission is unavailable in this release.", "bitbottle pr merge ID --merge", "bitbottle pr merge ID --squash", "bitbottle pr merge ID --rebase", "Bitbucket web UI"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing recovery guidance %q in %q", want, got)
 		}

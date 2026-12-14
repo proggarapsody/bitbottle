@@ -1135,8 +1135,13 @@
     "github.com/proggarapsody/bitbottle/internal/acceptancecloud/TestFilteredEnv_DropsInheritedCloudAndPrivilegedValues",
     "github.com/proggarapsody/bitbottle/internal/acceptancecloud/TestMCPTransport_SpawnedChildReceivesOnlyAllowlistedEnvironment",
     "github.com/proggarapsody/bitbottle/test/contract/TestPublicCriticalCommitFilesFromCurrentRepo",
-    "github.com/proggarapsody/bitbottle/test/contract/TestPublicCriticalCloudAutoMergeRequiresQueue",
+    "github.com/proggarapsody/bitbottle/test/contract/TestPublicCriticalCloudAutoMergeUnavailable",
+    "github.com/proggarapsody/bitbottle/api/cloud/TestCloudClient_AutoMergeUnavailableWithoutHTTP",
+    "github.com/proggarapsody/bitbottle/pkg/cmd/pr/TestPRMerge_CloudAutoOff_CancelsFromDrainingQueueAndConfirmsOpenPR",
+    "github.com/proggarapsody/bitbottle/pkg/cmd/pr/TestPRView_CloudReportsQueueMembershipWithoutUnknownStrategy",
     "github.com/proggarapsody/bitbottle/pkg/cmd/mcp/TestMCPPublicCoreMatrix",
+    "github.com/proggarapsody/bitbottle/pkg/cmd/mcp/TestMCPPublicCriticalHTTP_CloudGetPRReportsQueueMembership",
+    "github.com/proggarapsody/bitbottle/pkg/cmd/mcp/TestMCPPublicCriticalHTTP_CloudAutoMergeUnavailableWithoutHTTP",
     "github.com/proggarapsody/bitbottle/test/contract/TestPublicCriticalPRMergeRejectsInvalidInput",
     "github.com/proggarapsody/bitbottle/test/contract/TestPublicCriticalPRMergeFailurePreservesSourceBranch",
     "github.com/proggarapsody/bitbottle/pkg/cmd/mcp/TestMCPPublicCriticalHTTP_CloudCommentLifecycle",
@@ -1146,6 +1151,6 @@
   ],
   "schema": 1,
   "deferred_features": {
-    "cloud_auto_merge": "Queue rollout is blocked. Hermetic CLI --auto/--auto-off and MCP auto=true require an active queue with actionable hints and zero mutations when it is missing. Ordinary merges and Server/DC behavior remain mandatory."
+    "cloud_auto_merge": "Cloud queue submission is deferred. CLI --auto and MCP auto=true must return pr.automerge.unavailable with actionable hints and zero HTTP. Existing Cloud queue entries can be observed and cancelled through the supported surfaces, with hermetic proof required. Ordinary merges and Server/DC behavior remain mandatory."
   }
 }

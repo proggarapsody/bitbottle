@@ -62,7 +62,7 @@ var catalogue = map[backend.ErrorCode]entry{
 	},
 	backend.CodePRMergePending: {
 		title: "Merge completion for pull request #{{.ID}} is not confirmed on {{.Host}}.",
-		hints: []string{"Run `bitbottle pr view ID` to check the pull request status before retrying."},
+		hints: []string{"The merge request was accepted but completion is not confirmed. Run `bitbottle pr view ID` to check its status before retrying."},
 	},
 	backend.CodePRMergeBehind: {
 		title: "Pull request #{{.ID}} is behind its target branch on {{.Host}}.",
@@ -77,20 +77,20 @@ var catalogue = map[backend.ErrorCode]entry{
 		hints: []string{"Check the slug spelling; users must already exist on the host."},
 	},
 	backend.CodePRAutoMergeBetaDisabled: {
-		title: "Cloud auto-merge is unavailable in this release.",
+		title: "Cloud auto-merge submission is unavailable in this release.",
 		hints: []string{"Use `bitbottle pr merge ID --merge`, `bitbottle pr merge ID --squash`, or `bitbottle pr merge ID --rebase` for a normal merge, or use the Bitbucket web UI."},
 	},
 	backend.CodePRAutoMergeUnavailable: {
-		title: "Cloud auto-merge is unavailable in this release.",
+		title: "Cloud auto-merge submission is unavailable in this release.",
 		hints: []string{"Use `bitbottle pr merge ID --merge`, `bitbottle pr merge ID --squash`, or `bitbottle pr merge ID --rebase` for a normal merge, or use the Bitbucket web UI."},
 	},
-	backend.CodePRMergeQueueRequired: {
-		title: "An active merge queue is required for automatic merge on {{.Host}}.",
-		hints: []string{"Ask a repository admin to configure and activate a Bitbucket merge queue for the destination branch. Merge queues require a paid Bitbucket plan and Pipelines."},
+	backend.CodePRMergeQueueEntryMissing: {
+		title: "No merge queue entry was available for pull request #{{.ID}} on {{.Host}}.",
+		hints: []string{"Run `bitbottle pr view ID` to check the pull request's current state."},
 	},
 	backend.CodePRMergeQueueUnconfirmed: {
-		title: "The merge queue change could not be confirmed on {{.Host}}.",
-		hints: []string{"Check the repository merge queue and run `bitbottle pr view` before retrying. The pull request may still merge automatically."},
+		title: "Merge queue cancellation for pull request #{{.ID}} could not be confirmed on {{.Host}}.",
+		hints: []string{"Run `bitbottle pr view ID` and check the Bitbucket merge queue before retrying. The pull request may still merge automatically."},
 	},
 	backend.CodePRTerminalState: {
 		title: "Pull request cannot be modified in its current state.",

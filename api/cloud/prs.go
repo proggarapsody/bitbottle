@@ -31,7 +31,7 @@ func toPRDomain(w cloudgen.CloudPullRequest) backend.PullRequest {
 		HeadCommitHash: w.Source.Commit.Hash,
 	}
 	if w.Queued != nil && *w.Queued {
-		pr.AutoMerge = &backend.AutoMergeState{Enabled: true}
+		pr.AutoMerge = &backend.AutoMergeState{Enabled: true, InMergeQueue: true}
 	}
 	return pr
 }

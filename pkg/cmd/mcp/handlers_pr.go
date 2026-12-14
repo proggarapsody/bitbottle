@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"fmt"
 
 	mcplib "github.com/mark3labs/mcp-go/mcp"
 
@@ -140,18 +141,10 @@ func (h *handlers) mergePR(_ context.Context, req mcplib.CallToolRequest) (*mcpl
 	}
 
 	if auto {
-		if queue, ok := client.(backend.PRMergeQueueEnqueuer); ok {
-			pr, err := queue.EnqueuePR(project, slug, id, autoStrategy)
-			if err != nil {
-				return errResultErr(err), nil
-			}
-			queued := pr.State == "OPEN" && pr.AutoMerge != nil && pr.AutoMerge.Enabled
-			return jsonResult(map[string]any{"queued": queued, "strategy": autoStrategy, "state": pr.State})
-		}
 		if err := client.EnableAutoMerge(project, slug, id, autoStrategy); err != nil {
 			return errResultErr(err), nil
 		}
-		return jsonResult(map[string]any{"queued": true, "strategy": autoStrategy})
+		return mcplib.NewToolResultText(fmt.Sprintf(`{"queued":true,"strategy":%q}`, autoStrategy)), nil
 	}
 
 	pr, err := client.MergePR(project, slug, id, backend.MergePRInput{Strategy: strategy})

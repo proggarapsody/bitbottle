@@ -87,7 +87,7 @@ func registerPRTools(s *mcpserver.MCPServer, h *handlers) {
 
 	s.AddTool(
 		mcplib.NewTool("merge_pr",
-			mcplib.WithDescription("Merge a pull request, or add it to an active merge queue"),
+			mcplib.WithDescription("Merge a pull request (destructive), or queue it for auto-merge"),
 			optHostname,
 			reqProject,
 			reqSlug,
@@ -100,10 +100,10 @@ func registerPRTools(s *mcpserver.MCPServer, h *handlers) {
 				mcplib.Enum("merge", "squash", "rebase"),
 			),
 			mcplib.WithBoolean("auto",
-				mcplib.Description("Request automatic merge (Cloud: active merge queue; Server/DC: when checks pass)"),
+				mcplib.Description("Queue PR for auto-merge when all checks pass instead of merging immediately (Server/DC; unavailable on Cloud this release)"),
 			),
 			mcplib.WithString("auto_strategy",
-				mcplib.Description("Automatic merge strategy: merge, squash, rebase (default: merge)"),
+				mcplib.Description("Merge strategy for auto-merge (Server/DC; unavailable on Cloud this release): merge, squash, rebase (default: merge)"),
 			),
 		),
 		h.mergePR,
