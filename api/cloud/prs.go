@@ -30,6 +30,9 @@ func toPRDomain(w cloudgen.CloudPullRequest) backend.PullRequest {
 		WebURL:         w.Links.HTML.Href,
 		HeadCommitHash: w.Source.Commit.Hash,
 	}
+	if w.Queued != nil && *w.Queued {
+		pr.AutoMerge = &backend.AutoMergeState{Enabled: true, InMergeQueue: true}
+	}
 	return pr
 }
 
@@ -131,28 +134,6 @@ func (c *Client) ApprovePR(ns, slug string, id int) error {
 func (c *Client) GetPRDiff(ns, slug string, id int) (string, error) {
 	path := fmt.Sprintf("/repositories/%s/%s/pullrequests/%d/diff", ns, slug, id)
 	return c.getText(path)
-}
-
-// EnableAutoMerge reports that Cloud auto-merge is unavailable in this release.
-func (c *Client) EnableAutoMerge(ns, slug string, id int, strategy string) error {
-	return c.autoMergeUnavailable(id)
-}
-
-// DisableAutoMerge reports that Cloud auto-merge is unavailable in this release.
-func (c *Client) DisableAutoMerge(ns, slug string, id int) error {
-	return c.autoMergeUnavailable(id)
-}
-
-func (c *Client) autoMergeUnavailable(id int) error {
-	return &backend.DomainError{
-		Kind:     backend.ErrUnsupportedOnHost,
-		Code:     backend.CodePRAutoMergeUnavailable,
-		Host:     hostFromURL(c.baseURL),
-		Resource: "pull request",
-		ID:       strconv.Itoa(id),
-		Feature:  "auto-merge",
-		Message:  "cloud auto-merge is unavailable in this release",
-	}
 }
 
 func (c *Client) DeleteBranch(ns, slug, branch string) error {

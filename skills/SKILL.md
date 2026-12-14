@@ -113,11 +113,11 @@ on the host entry in `hosts.yml` (see `references/auth.md`).
 
 ## Cloud vs Server/DC
 
-Cloud auto-merge is deferred for this release. `pr merge --auto`,
-`pr merge --auto-off`, and MCP `merge_pr` with `auto=true` return
-`pr.automerge.unavailable` with an actionable hint before any HTTP request.
-Ordinary merge, squash, and rebase remain available. Server/DC auto-merge
-behavior is unchanged; **DC не проверен live**.
+Cloud `pr view` and MCP `get_pr` show merge queue membership. Use
+`pr merge --auto-off` to cancel a queued Cloud pull request. Cloud `pr merge
+--auto` and MCP `merge_pr auto=true` return `pr.automerge.unavailable` before
+HTTP. A regular Cloud CLI merge preserves existing queue membership and
+reports `pr.merge.pending` while completion is unconfirmed. See [pull request workflows](references/pr.md).
 
 
 | | Cloud (`bitbucket.org`) | Server/DC (self-hosted) |

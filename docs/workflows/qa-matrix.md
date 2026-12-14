@@ -28,8 +28,15 @@ fingerprint, contracts, raw test events, and hashes, then requires every pair
 and named public test in the frozen
 [`release-critical.json`](../../test/qamatrix/release-critical.json) profile.
 The profile freezes the 59 reviewed operations, provider statuses, and important
-inputs. Cloud `--auto` and `--auto-off` remain required release blockers until
-their provider contracts and public behavior are verified. A missing, failed, skipped,
+inputs. Cloud queue submission remains deferred. The profile requires the CLI
+`--auto`, MCP `merge_pr` with `auto=true`, and the Cloud adapter to return the
+typed `pr.automerge.unavailable` error without making HTTP requests. The
+required MCP HTTP test checks this through stdio and the real Cloud adapter.
+Other named tests require CLI and MCP observation of a queued PR and verify that CLI
+`--auto-off` removes an existing queue entry and leaves the PR open. The
+profile SHA-256 for this change is
+`b0b35075763bf57c37685f95819c84a1a8e643f755206a27b91d46a2f9e85099`, pinned in
+[`scripts/qa_matrix.py`](../../scripts/qa_matrix.py). A missing, failed, skipped,
 or stale critical proof fails this gate. Run `make qa-matrix` first to create
 fresh saved evidence, or use the release workflow's single-run critical check.
 `qa-matrix-check` applies the same evidence validation and additionally
@@ -100,8 +107,8 @@ remaining catalog rows complete. Keep the unresolved rows in the QA backlog
 and use `qa-matrix-check` to verify eventual exhaustive completion. A green
 ordinary PR or a critical-only pass therefore does not mean release-ready.
 
-The full matrix remains work in progress. The current release profile and its
-two Cloud auto-merge blockers are documented in
+The full matrix remains work in progress. The original release profile and
+Cloud auto-merge deferral are documented in
 [`2026-10-19-critical-release-scenarios.md`](../quality/2026-10-19-critical-release-scenarios.md).
 Final-SHA CI and Cloud live acceptance, native/npm/Docker candidate checks,
 artifact digest/publication binding, and Release Please credentials remain

@@ -123,9 +123,17 @@ hand-rolled (a bespoke fake would just re-encode our assumptions):
 
 Historical initiative detail is preserved in `docs/history/backlog/2026-10-06-BACKLOG.md`; gates already landed in #658.
 
-## BQ-6 — Cloud auto-merge: diagnostic assumptions do not establish a release contract
+## BQ-6 - Cloud auto-merge submission is deferred
 
-- **Applies to:** Cloud `EnableAutoMerge` / `DisableAutoMerge`, CLI `--auto` / `--auto-off`, MCP `merge_pr` with `auto=true`.
-- **Rule:** earlier assumptions that Cloud auto-merge was categorically unsupported, or merely required beta enrollment/admin changes, are superseded. Browser success and internal endpoint responses do not prove token-native CLI behavior. For this release the user approved deferral; return `pr.automerge.unavailable` before HTTP.
-- **Evidence:** [dated API investigation](quality/2026-10-20-cloud-auto-merge-api.md) distinguishes browser behavior, hosted diagnostics and unconfirmed token flow. `api/cloud/prs.go` implements the release boundary; `test/contract/public_critical_release_test.go` and `pkg/cmd/mcp/public_matrix_core_integration_test.go` check public rejection rather than fake success.
-- **How to honor:** preserve typed errors, actionable hints and zero HTTP for both Cloud flags and MCP auto mode; keep ordinary merges and Server/DC unchanged. **DC не проверен live**.
+- **Applies to:** Cloud `EnableAutoMerge`, CLI `--auto`, and MCP `merge_pr` with `auto=true`.
+- **Rule:** return `pr.automerge.unavailable` before HTTP. The public merge endpoint can merge immediately when a queue is absent, and its documented request has no queue-only precondition.
+- **Evidence:** the [dated API investigation](quality/2026-10-20-cloud-auto-merge-api.md) records the public queue contract and earlier hosted diagnostics.
+- **How to honor:** keep the typed error, actionable hints, and zero-HTTP contract. Server/DC uses the versioned `autoMerge` request field.
+
+## BQ-7 - Cloud merge queue observation and cancellation
+
+- **Applies to:** Cloud PR reads and CLI `pr merge --auto-off`.
+- **Rule:** use the PR's `queued` field for observation. To cancel, discover queues for the destination branch across queue states, verify the PR belongs to a queue, and delete only that queue item. Confirm item removal and that the same PR stays open and unqueued.
+- **Symptom when violated:** a draining queue can retain an entry. A successful asynchronous DELETE acknowledges receipt while the entry may still exist or a merge may already have completed.
+- **Evidence:** [Bitbucket merge queue REST API](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-merge-queues/). Hermetic HTTP tests cover the client contract. Live verification is tracked in [Cloud acceptance](workflows/acceptance.md).
+- **How to honor:** skip the cancellation step when the ordinary Cloud CLI merge observes an existing entry. Bitbucket returns the existing merge task for a repeated merge request. Surface read failures and ambiguous cancellation as errors.

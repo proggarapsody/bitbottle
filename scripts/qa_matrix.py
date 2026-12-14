@@ -23,7 +23,7 @@ PROVIDERS = {"server", "cloud", "local"}
 STATUSES = {"supported", "unsupported", "not_applicable"}
 CRITICAL_PROFILE = ROOT / "test/qamatrix/release-critical.json"
 # Approved release baseline: policy edits must update this digest in reviewed code.
-APPROVED_CRITICAL_PROFILE_SHA256 = "06b6fae0a5c7631465efba57f1b46f359a54883fb6428532e24525309eb1ff28"
+APPROVED_CRITICAL_PROFILE_SHA256 = "b0b35075763bf57c37685f95819c84a1a8e643f755206a27b91d46a2f9e85099"
 ALLOWED_CRITICAL_DEFERRALS = {}
 SUPPORTED_MINIMUM = {"success": {"output", "input", "effect"},
                      "error": {"error", "input", "effect"}}

@@ -58,13 +58,13 @@ func NewCmdPRMerge(f *factory.Factory) *cobra.Command {
 				return nil
 			}
 
-			// Normal merge path. If the PR has auto-merge queued, prompt before
-			// overriding it (race-condition guard).
+			// Server/DC requires cancelling scheduled auto-merge before a regular
+			// merge. Cloud returns the existing merge task for a queued PR.
 			current, err := client.GetPR(ref.Project, ref.Slug, prID)
 			if err != nil {
 				return err
 			}
-			if current.AutoMerge != nil && current.AutoMerge.Enabled {
+			if current.AutoMerge != nil && current.AutoMerge.Enabled && !current.AutoMerge.InMergeQueue {
 				if f.IOStreams.IsStdoutTTY() {
 					fmt.Fprint(f.IOStreams.Out, "PR is queued for auto-merge. Cancel and merge now? [y/N] ")
 					reader := bufio.NewReader(f.IOStreams.In)
@@ -116,6 +116,6 @@ func NewCmdPRMerge(f *factory.Factory) *cobra.Command {
 	cmd.Flags().BoolVar(&rebase, "rebase", false, "Rebase and fast-forward merge strategy")
 	cmd.Flags().BoolVar(&deleteBranch, "delete-branch", false, "Delete source branch after merge")
 	cmd.Flags().BoolVar(&auto, "auto", false, "Queue PR when checks pass (Server/DC; unavailable on Cloud this release)")
-	cmd.Flags().BoolVar(&autoOff, "auto-off", false, "Cancel a queued auto-merge (Server/DC; unavailable on Cloud this release)")
+	cmd.Flags().BoolVar(&autoOff, "auto-off", false, "Cancel auto-merge (Cloud: remove from merge queue)")
 	return cmd
 }

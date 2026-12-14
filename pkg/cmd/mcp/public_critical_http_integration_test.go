@@ -281,3 +281,41 @@ func TestMCPPublicCriticalHTTP_OrdinaryMerge(t *testing.T) {
 		closeCriticalHTTPSession(t, s)
 	})
 }
+
+func TestMCPPublicCriticalHTTP_CloudAutoMergeUnavailableWithoutHTTP(t *testing.T) {
+	srv := criticalHTTPFixture(t)
+	s := startCriticalHTTPSession(t, "cloud", srv.URL)
+	result := criticalHTTPCall(t, s, "merge_pr", map[string]any{"auto": true, "auto_strategy": "squash"})
+	require.True(t, result.IsError, resultText(t, result))
+	var failure struct {
+		Code  backend.ErrorCode `json:"code"`
+		Hints []string          `json:"hints"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(resultText(t, result)), &failure))
+	assert.Equal(t, backend.CodePRAutoMergeUnavailable, failure.Code)
+	assert.Contains(t, strings.Join(failure.Hints, " "), "--merge")
+	closeCriticalHTTPSession(t, s)
+}
+
+func TestMCPPublicCriticalHTTP_CloudGetPRReportsQueueMembership(t *testing.T) {
+	const path = "/repositories/TEAM/service/pullrequests/42"
+	srv := criticalHTTPFixture(t,
+		criticalHTTPRequest{method: http.MethodGet, uri: path, response: `{"id":42,"state":"OPEN","queued":true}`},
+		criticalHTTPRequest{method: http.MethodGet, uri: path, response: `{"id":42,"state":"OPEN","queued":false}`},
+	)
+	s := startCriticalHTTPSession(t, "cloud", srv.URL)
+	for _, queued := range []bool{true, false} {
+		result := criticalHTTPCall(t, s, "get_pr", nil)
+		require.False(t, result.IsError, resultText(t, result))
+		var pr backend.PullRequest
+		require.NoError(t, json.Unmarshal([]byte(resultText(t, result)), &pr))
+		require.Equal(t, 42, pr.ID)
+		require.Equal(t, "OPEN", pr.State)
+		if queued {
+			require.Equal(t, &backend.AutoMergeState{Enabled: true}, pr.AutoMerge)
+		} else {
+			require.Nil(t, pr.AutoMerge)
+		}
+	}
+	closeCriticalHTTPSession(t, s)
+}

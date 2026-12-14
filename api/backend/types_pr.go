@@ -25,7 +25,9 @@ type PullRequest struct {
 // Strategy is one of "merge", "squash", or "rebase" (the CLI vocabulary).
 type AutoMergeState struct {
 	Enabled  bool
-	Strategy string // "merge" | "squash" | "rebase"
+	Strategy string // "merge" | "squash" | "rebase", if known
+	// InMergeQueue distinguishes observed queue membership from a request to merge when checks pass.
+	InMergeQueue bool `json:"-"`
 }
 
 // MyPREntry is a cross-repo PR summary for the status dashboard.

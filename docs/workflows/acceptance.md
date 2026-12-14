@@ -141,6 +141,38 @@ frozen critical profile. Keep the release gate and nightly acceptance results
 separate. A failed, skipped, or cleanup-incomplete probe cannot establish a
 provider pass.
 
+## Official Cloud merge queue acceptance
+
+Dispatch [Cloud merge queue observation and cancellation](../../.github/workflows/cloud-merge-queue.yml)
+from `main`. The workflow uses the `cloud-acceptance` Environment, the fixed
+`bitbottle-qa-lab` workspace and `BBQA` project, and separate bootstrap and
+actor credentials. It provisions a private repository and one PR, records
+their identities in the run manifest, and verifies cleanup independently.
+The uploaded report is sanitized.
+
+Follow the live step's log while the workflow runs. Within 15 minutes, open
+the printed queue settings URL and enable Pipelines for the temporary
+repository. Under **Workflow > Merge queues**, create `bbqa-queue` with target
+branch `main`, build concurrency `1`, and the **Merge commit** strategy. Save
+the queue and select **Activate** from its menu. Open the printed fixture PR
+URL and select **Add to Merge Queue**. Use only the PR and repository printed
+for this run. The fixture pipeline waits three minutes before failing. The
+harness starts cancellation within 45 seconds of queue entry so the entry's
+disappearance can be checked before the pipeline would naturally fail.
+
+The harness verifies the fixture's queue membership through Bitbucket's
+public REST API and `pr view --json`, then uses `pr merge --auto-off` with the
+actor credential and requires CLI confirmation for the fixture PR. It
+independently checks that the entry is absent, the PR
+remains open, and the destination commit stays unchanged for 90 seconds. It
+also verifies that the CLI no longer reports the PR as queued. A missing
+fixture entry, an unexpected merge, or incomplete cleanup fails the run.
+
+The QA workspace must support merge queues and Pipelines for this lane to
+pass. A live pass validates observation and cancellation for the selected
+workflow commit. Cloud submission through the CLI or MCP remains deferred.
+Hermetic checks and the frozen release profile are separate gates.
+
 ## Adding new scripts
 
 1. Create `acceptance/testdata/<domain>/<name>.txtar`.

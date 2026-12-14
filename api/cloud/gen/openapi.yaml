@@ -93,6 +93,27 @@ components:
           type: string
           description: Atlassian account ID
 
+    CloudMergeQueue:
+      type: object
+      required: [uuid]
+      properties:
+        uuid:
+          type: string
+
+    CloudMergeQueueReference:
+      type: object
+      properties:
+        uuid:
+          type: string
+
+    CloudQueuedPullRequest:
+      type: object
+      properties:
+        merge_queue:
+          $ref: "#/components/schemas/CloudMergeQueueReference"
+        pullrequest:
+          $ref: "#/components/schemas/CloudPullRequest"
+
     CloudPullRequest:
       type: object
       description: A Bitbucket Cloud pull request
@@ -135,7 +156,9 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CloudPullRequestReviewer"
-
+        queued:
+          type: boolean
+          description: Whether the pull request is in a merge queue
 
     CloudCreatePullRequest:
       type: object

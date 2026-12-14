@@ -457,6 +457,16 @@ type CloudMergePullRequest struct {
 	MergeStrategy *string `json:"merge_strategy,omitempty"`
 }
 
+// CloudMergeQueue defines model for CloudMergeQueue.
+type CloudMergeQueue struct {
+	UUID string `json:"uuid"`
+}
+
+// CloudMergeQueueReference defines model for CloudMergeQueueReference.
+type CloudMergeQueueReference struct {
+	UUID *string `json:"uuid,omitempty"`
+}
+
 // CloudPRComment A comment on a Bitbucket Cloud pull request
 type CloudPRComment struct {
 	Content   CloudPRCommentContent `json:"content"`
@@ -619,8 +629,11 @@ type CloudPullRequest struct {
 	Draft bool `json:"draft"`
 
 	// ID Pull request ID
-	ID        int                        `json:"id"`
-	Links     CloudPullRequestLinks      `json:"links"`
+	ID    int                   `json:"id"`
+	Links CloudPullRequestLinks `json:"links"`
+
+	// Queued Whether the pull request is in a merge queue
+	Queued    *bool                      `json:"queued,omitempty"`
 	Reviewers []CloudPullRequestReviewer `json:"reviewers"`
 
 	// Source A reference to a branch and its latest commit
@@ -642,6 +655,14 @@ type CloudPullRequestLinks struct {
 type CloudPullRequestReviewer struct {
 	// AccountID Atlassian account ID
 	AccountID string `json:"account_id"`
+}
+
+// CloudQueuedPullRequest defines model for CloudQueuedPullRequest.
+type CloudQueuedPullRequest struct {
+	MergeQueue *CloudMergeQueueReference `json:"merge_queue,omitempty"`
+
+	// Pullrequest A Bitbucket Cloud pull request
+	Pullrequest *CloudPullRequest `json:"pullrequest,omitempty"`
 }
 
 // CloudRepo A Bitbucket Cloud repository
