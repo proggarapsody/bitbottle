@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.136.1](https://github.com/proggarapsody/bitbottle/compare/v1.136.0...v1.136.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* verify the loaded Docker config against sealed OCI ([#703](https://github.com/proggarapsody/bitbottle/issues/703)) ([bf36c06](https://github.com/proggarapsody/bitbottle/commit/bf36c0664e4d6591671bcf10acc99c948138a512))
+* wait for npm registry visibility after publish ([#700](https://github.com/proggarapsody/bitbottle/issues/700)) ([a547ef5](https://github.com/proggarapsody/bitbottle/commit/a547ef548bb3b4fb985e626f4be69cc463da6887))
+
 ## [1.136.0](https://github.com/proggarapsody/bitbottle/compare/v1.135.0...v1.136.0) (2026-10-20)
 
 ### QA limitations
