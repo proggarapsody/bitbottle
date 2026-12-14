@@ -57,18 +57,6 @@ type CloudAddPRComment struct {
 	Parent *CloudParentRef `json:"parent,omitempty"`
 }
 
-// CloudAutoMerge Auto-merge configuration for a Cloud pull request
-type CloudAutoMerge struct {
-	// MergeStrategy Merge strategy: merge_commit, squash, or fast_forward. Maps to CLI vocabulary: merge, squash, rebase.
-	MergeStrategy string `json:"merge_strategy"`
-}
-
-// CloudAutoMergeRequest Request body for enabling auto-merge on a Bitbucket Cloud pull request
-type CloudAutoMergeRequest struct {
-	// MergeStrategy Merge strategy to apply when auto-merging
-	MergeStrategy *string `json:"merge_strategy,omitempty"`
-}
-
 // CloudBranch A Bitbucket Cloud branch
 type CloudBranch struct {
 	Name string `json:"name"`
@@ -620,9 +608,6 @@ type CloudProjectLinks struct {
 type CloudPullRequest struct {
 	// Author A Bitbucket Cloud user reference
 	Author CloudUser `json:"author"`
-
-	// AutoMerge Auto-merge configuration for a Cloud pull request
-	AutoMerge *CloudAutoMerge `json:"auto_merge,omitempty"`
 
 	// Description Pull request description
 	Description string `json:"description"`

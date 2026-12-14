@@ -18,29 +18,39 @@ jobs:
         with:
           egress-policy: audit
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v6
-        if: github.head_ref != 'release-please--branches--main'
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
           cache: true
 
-      - name: Run tests
-        if: github.head_ref != 'release-please--branches--main'
-        run: go test -coverprofile=coverage.out -race -shuffle=on ./...
+      - name: Run tests and collect the public operation matrix
+        env:
+          QA_MATRIX_DIR: ${{ runner.temp }}/qa-matrix
+        run: make qa-matrix
+
+      - name: Require release-critical operation evidence for release PRs
+        if: github.head_ref == 'release-please--branches--main'
+        env:
+          QA_MATRIX_DIR: ${{ runner.temp }}/qa-matrix
+        run: make qa-critical-check
+
+      - name: Upload operation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-matrix-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/qa-matrix/
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload coverage
-        if: github.head_ref != 'release-please--branches--main'
         uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: coverage.out
           fail_ci_if_error: false
-
-      - name: Skip notice (release-please PR)
-        if: github.head_ref == 'release-please--branches--main'
-        run: echo "Skipping tests on release-please PR — diff is CHANGELOG/manifest only, feature CI already vetted main."
 
   lint:
     name: Lint
@@ -50,16 +60,14 @@ jobs:
         with:
           egress-policy: audit
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v6
-        if: github.head_ref != 'release-please--branches--main'
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
           cache: true
 
       - name: Cache golangci-lint
-        if: github.head_ref != 'release-please--branches--main'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -69,42 +77,28 @@ jobs:
             golangci-lint-${{ runner.os }}-
 
       - name: golangci-lint
-        if: github.head_ref != 'release-please--branches--main'
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
         with:
           version: v2.11.4
           args: --timeout=5m
 
-      - name: Skip notice (release-please PR)
-        if: github.head_ref == 'release-please--branches--main'
-        run: echo "Skipping lint on release-please PR — diff is CHANGELOG/manifest only, feature CI already vetted main."
-
   build:
     name: Build
     runs-on: ubuntu-latest
-    # Plain `go build` is skipped on release PRs (diff is CHANGELOG/manifest only,
-    # already covered by feature-PR build). The actual pre-tag gate that catches
-    # GoReleaser-specific failures is the `release-config-check` job below.
     steps:
       - uses: step-security/harden-runner@bf7454d06d71f1098171f2acdf0cd4708d7b5920 # v2
         with:
           egress-policy: audit
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v6
-        if: github.head_ref != 'release-please--branches--main'
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
           cache: true
 
       - name: Build
-        if: github.head_ref != 'release-please--branches--main'
         run: go build ./cmd/bitbottle
-
-      - name: Skip notice (release-please PR)
-        if: github.head_ref == 'release-please--branches--main'
-        run: echo "Skipping plain build on release-please PR — release-config-check runs goreleaser snapshot as the pre-tag gate."
 
   release-config-check:
     name: Release config
@@ -118,9 +112,9 @@ jobs:
         with:
           egress-policy: audit
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v6
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
           cache: true
@@ -145,7 +139,7 @@ jobs:
         with:
           egress-policy: audit
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 50
 
@@ -160,7 +154,10 @@ jobs:
         with:
           egress-policy: audit
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Run auto-iter script tests
         run: make test-scripts
+
+      - name: Test live acceptance runner guards
+        run: bash scripts/run-acceptance_test.sh

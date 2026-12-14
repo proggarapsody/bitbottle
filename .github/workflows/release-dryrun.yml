@@ -1,84 +1,28 @@
 name: Release Dry-Run
-
 on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Proposed version tag; empty uses the release manifest version'
+        required: false
+        default: ''
   pull_request:
     paths:
       - '.goreleaser.yaml'
-      - '.github/workflows/release.yml'
-      - '.github/workflows/release-dryrun.yml'
+      - '.github/workflows/release*.yml'
       - '.github/workflows/scorecard.yml'
       - 'packages/mcp-npm/**'
-
+      - 'scripts/*release*candidate*.py'
+      - 'scripts/*native*candidate*.py'
+      - 'scripts/*release*oci*.py'
+      - 'scripts/*release*cloud*.py'
+      - 'docs/quality/release-limitations.md'
+      - 'Dockerfile'
 permissions:
   contents: read
-
 jobs:
-  goreleaser-dryrun:
-    name: GoReleaser dry-run (snapshot)
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: step-security/harden-runner@bf7454d06d71f1098171f2acdf0cd4708d7b5920 # v2
-        with:
-          egress-policy: audit
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
-        with:
-          fetch-depth: 0
-
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v6
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@96fe6ef7f33517b61c61be40b68a1882f3264fb8 # v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4
-
-      - name: Run GoReleaser (snapshot, no publish)
-        uses: goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94 # v7
-        with:
-          version: "~> v2"
-          args: release --snapshot --clean --skip=publish
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Upload snapshot artifacts
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v4.3.4
-        with:
-          name: goreleaser-snapshot
-          path: dist/
-          retention-days: 3
-
-  npm-dryrun:
-    name: npm publish dry-run
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: step-security/harden-runner@bf7454d06d71f1098171f2acdf0cd4708d7b5920 # v2
-        with:
-          egress-policy: audit
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
-
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
-        with:
-          node-version: "24"
-          registry-url: "https://registry.npmjs.org"
-
-      - name: Copy README (mirrors real release step)
-        working-directory: packages/mcp-npm
-        run: cp ../../README.md README.md
-
-      # npm pack validates the package.json fields and files list without the
-      # strict publication checks that npm publish --dry-run enforces in npm v11.
-      # Proves the tarball is buildable and contains the expected files.
-      - name: npm pack (dry-run equivalent)
-        working-directory: packages/mcp-npm
-        run: |
-          npm pack
-          tar tf ./*.tgz
+  candidate:
+    uses: ./.github/workflows/release-candidate.yml
+    with:
+      tag: ${{ inputs.tag || '' }}
+      source_ref: ${{ github.sha }}

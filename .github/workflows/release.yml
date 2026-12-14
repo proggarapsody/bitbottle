@@ -1,99 +1,115 @@
 name: Release
-
 on:
   push:
-    tags:
-      - "v*"
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag to release (e.g. v1.0.0)"
+        description: 'Existing tag to verify (e.g. v1.136.0)'
         required: true
-
+      publish:
+        description: 'Publish the verified files after checking live Cloud evidence'
+        type: boolean
+        default: false
 permissions:
   contents: read
-
 jobs:
-  release:
-    name: Release
+  candidate:
+    uses: ./.github/workflows/release-candidate.yml
+    with:
+      tag: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+      source_ref: ${{ github.event_name == 'push' && github.sha || inputs.tag }}
+  publish:
+    needs: candidate
+    if: >-
+      github.repository == 'proggarapsody/bitbottle' &&
+      ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish))
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      pull-requests: write
-      id-token: write   # for OIDC (SLSA + npm provenance)
+      actions: read
+      id-token: write
     outputs:
-      hashes: ${{ steps.hash.outputs.hashes }}
+      hashes: ${{ steps.subjects.outputs.hashes }}
+      tag: ${{ needs.candidate.outputs.tag }}
     steps:
-      - uses: step-security/harden-runner@bf7454d06d71f1098171f2acdf0cd4708d7b5920 # v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          egress-policy: audit
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
-        with:
-          fetch-depth: 0  # GoReleaser needs full history for changelog
-
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v6
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@96fe6ef7f33517b61c61be40b68a1882f3264fb8 # v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4
-
-      - name: Log in to Docker Hub
-        uses: docker/login-action@371161bbe7024a29a25c5e19bfcbc0804fe9ad2c # v4
-        with:
-          username: proggarapsody
-          password: ${{ secrets.DOCKER_PASSWORD }}
-
-      # No `go test` here — the tag was cut from a SHA whose CI was already
-      # green on the merge into main. Re-testing duplicates that gate and
-      # adds ~30s per release.
-
-      - name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94 # v7
-        with:
-          version: "~> v2"
-          args: release --clean
+          ref: ${{ needs.candidate.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require unchanged remote tag on main and exact-SHA live Cloud proof
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Generate artifact hashes
-        id: hash
+          CANDIDATE_SHA: ${{ needs.candidate.outputs.sha }}
+          CANDIDATE_TAG: ${{ needs.candidate.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          HASHES=$(sha256sum dist/checksums.txt | base64 -w0)
-          echo "hashes=${HASHES}" >> "$GITHUB_OUTPUT"
-
-      - name: Generate SBOM
-        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
+          git fetch origin main --tags
+          test "$(git rev-parse "refs/tags/$CANDIDATE_TAG^{commit}")" = "$CANDIDATE_SHA"
+          remote_tag="$(git ls-remote origin "refs/tags/$CANDIDATE_TAG" "refs/tags/$CANDIDATE_TAG^{}")"
+          export REMOTE_TAG="$remote_tag"
+          python3 -c 'import os; rows=[r.split() for r in os.environ["REMOTE_TAG"].splitlines()]; peeled=[r[0] for r in rows if r[1].endswith("^{}")]; direct=[r[0] for r in rows if not r[1].endswith("^{}")]; assert (peeled or direct)==[os.environ["CANDIDATE_SHA"]], "remote tag changed or is missing"'
+          git merge-base --is-ancestor "$CANDIDATE_SHA" origin/main
+          python3 scripts/verify_release_cloud.py --sha "$CANDIDATE_SHA" --repo "$GH_REPO"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          artifact-name: sbom.spdx.json
-
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+          name: ${{ needs.candidate.outputs.artifact }}
+          path: candidate
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          node-version: "24"
-          registry-url: "https://registry.npmjs.org"
-
-      - name: Publish npm MCP wrapper
-        working-directory: packages/mcp-npm
-        run: |
-          cp ../../README.md README.md
-          VERSION="${GITHUB_REF_NAME#v}"
-          npm version "$VERSION" --no-git-tag-version
-          npm publish --provenance --access public
+          pattern: release-evidence-*
+          merge-multiple: true
+          path: evidence
+      - name: Verify publication inputs before registry authentication
         env:
+          CANDIDATE_SHA: ${{ needs.candidate.outputs.sha }}
+          CANDIDATE_TAG: ${{ needs.candidate.outputs.tag }}
+        run: >-
+          python3 scripts/release_candidate.py verify --candidate-dir candidate --evidence-dir evidence
+          --sha "$CANDIDATE_SHA" --tag "$CANDIDATE_TAG"
+      - name: Bind provenance subjects to the verified release assets
+        id: subjects
+        run: |
+          python3 - <<'PY_SUBJECTS' >> "$GITHUB_OUTPUT"
+          import base64, hashlib
+          from pathlib import Path
+          files = (Path('candidate/candidate-manifest.json'),
+                   Path('candidate/dist/checksums.txt'), Path('candidate/sbom.spdx.json'))
+          subjects = ''.join(hashlib.sha256(p.read_bytes()).hexdigest() + '  ' + p.name + '\n' for p in files)
+          print('hashes=' + base64.b64encode(subjects.encode()).decode())
+          PY_SUBJECTS
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+      - name: Authenticate Docker publisher
+        env:
+          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y skopeo
+          printf '%s' "$DOCKER_PASSWORD" | skopeo login --username proggarapsody --password-stdin docker.io
+      - name: Publish only the sealed files already verified on all targets
+        env:
+          CANDIDATE_SHA: ${{ needs.candidate.outputs.sha }}
+          CANDIDATE_TAG: ${{ needs.candidate.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: >-
+          python3 scripts/release_candidate.py publish --candidate-dir candidate --evidence-dir evidence
+          --sha "$CANDIDATE_SHA" --tag "$CANDIDATE_TAG" --execute
 
   provenance:
-    needs: [release]
+    needs: publish
+    if: needs.publish.result == 'success'
     permissions:
       actions: read
       id-token: write
       contents: write
     uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0
     with:
-      base64-subjects: "${{ needs.release.outputs.hashes }}"
+      base64-subjects: ${{ needs.publish.outputs.hashes }}
       upload-assets: true
+      upload-tag-name: ${{ needs.publish.outputs.tag }}
