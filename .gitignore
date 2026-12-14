@@ -1,5 +1,7 @@
 # Build output (root-level binary only)
 /bitbottle
+/coverage.out
+/.qa-matrix/
 
 # GoReleaser output
 /dist/
@@ -21,7 +23,10 @@
 auto-iter/cycles.jsonl
 auto-iter/metrics.jsonl
 auto-iter/.lock
-.claude/skills/
+.claude/skills/*
+!.claude/skills/diagnosing-bugs
+!.claude/skills/tdd
+!.claude/skills/retro
 .claude/worktrees/
 .claude/settings.json
 .claude/settings.local.json
@@ -34,3 +39,7 @@ auto-iter/.lock
 # Reference repos (local only, not tracked)
 reference/
 __pycache__/
+
+# Project-local historical evidence and setup drafts
+.agents/history/
+.agents/setup-draft/

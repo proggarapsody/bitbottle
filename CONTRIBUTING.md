@@ -58,24 +58,22 @@ gh pr merge <N> --squash --delete-branch
 
 ## Release workflow
 
-Releases are fully automated via [Release Please](https://github.com/googleapis/release-please).
+[Release Please](https://github.com/googleapis/release-please) opens version PRs
+from conventional commits: `fix:` bumps patch, `feat:` bumps minor, and `feat!:`
+or `BREAKING CHANGE` bumps major. Merging the version PR creates the release tag.
 
-After a PR with a `feat:` or `fix:` commit merges to `main`, Release Please automatically opens a versioned release PR. Merge that PR to trigger the full release — no manual tagging needed.
+The shared [candidate workflow](.github/workflows/release-candidate.yml) builds
+once at the exact tag version, seals the binaries, packages, npm tarball, Docker
+OCI layout, and release notes, then verifies those files on all five native
+targets. Both Linux targets also install the packed npm wrapper and run the sealed
+Docker image. Publication consumes the same files after all receipts and the
+exact-SHA live Cloud evidence pass. Manual release dispatch defaults to
+`publish=false`.
 
-**Version bumps follow conventional commits:**
-
-| Commit prefix | Bump |
-|---|---|
-| `fix:` | patch (1.0.0 → 1.0.1) |
-| `feat:` | minor (1.0.0 → 1.1.0) |
-| `feat!:` or `BREAKING CHANGE` | major (1.0.0 → 2.0.0) |
-
-Merging the Release Please PR triggers the release workflow, which:
-- Builds binaries for Linux, macOS (arm64 + amd64), and Windows
-- Creates a GitHub release with changelog and checksums
-- Builds `.deb`, `.rpm`, and `.apk` packages
-- Pushes multi-arch Docker images to `proggarapsody/bitbottle` on Docker Hub
-- Publishes `@proggarapsody/bitbottle` to npm (with README bundled)
+Follow [Release process](docs/release-process.md) for the verification command,
+publication guards, and recovery when Cloud proof is missing. Candidate CI is
+runtime evidence only after its jobs pass at the intended SHA; local validator
+tests and older workflow runs do not establish that result.
 
 **Required secrets** (set in repo Settings → Secrets → Actions):
 
@@ -89,8 +87,15 @@ Merging the Release Please PR triggers the release workflow, which:
 
 ## Development setup
 
+The Go 1.26.9 toolchain pin includes the macOS arm64 fork/pre-exec crash fix
+backported in Go 1.26.5 ([upstream issue #79804](https://github.com/golang/go/issues/79804),
+[fix #79806](https://github.com/golang/go/issues/79806)). Keep the
+`go 1.25.5` language minimum separate from the selected toolchain. Do not work
+around this runtime crash by disabling the race detector or retrying tests.
+
 ```bash
-# Install Go 1.21+
+# The Go toolchain is selected by go.mod (`toolchain go1.26.9`). The language
+# compatibility minimum remains Go 1.25.5 (`go 1.25.5`).
 go version
 
 # Fetch dependencies
@@ -105,9 +110,35 @@ make build
 # Run tests (with race detector)
 make test
 
+# Run strict live acceptance checks (requires configured credentials/backend)
+make test-acceptance
+
 # Lint
 make lint
 ```
+
+For public CLI/MCP coverage, run `make qa-matrix`. The mandatory release gate
+is `make qa-critical-check`, which verifies the reviewed release-critical
+profile against a complete test run and its saved evidence. Run
+`make qa-matrix-check` to require completion of the entire catalog; it remains
+available for exhaustive QA follow-up. Ordinary PRs publish incomplete catalog
+results while retaining test gates. See
+[`docs/workflows/qa-matrix.md`](docs/workflows/qa-matrix.md) for the gate,
+scenario claims, provider applicability, and gap reporting. Local commands
+require explicit local success/error proof before their remote
+non-applicability can be counted; derived classifications are not provider passes.
+
+Cloud acceptance reads secrets only from the `cloud-acceptance` GitHub
+Environment restricted to `main`. Keep bootstrap and actor credentials
+separate; cleanup is limited to resources owned by the run manifest and must
+be independently verified. A skipped live run is not a pass, and the actor
+account cannot serve as an independent reviewer. See
+[`docs/workflows/acceptance.md`](docs/workflows/acceptance.md) for the
+configuration and workflow details, including the separate manual Cloud
+auto-merge diagnostic. It checks authentication on the Cloud `post-build-merge`
+route, then exercises a disposable pending-merge fixture with synthetic build
+statuses. The report records provider behavior and does not change the release
+gate.
 
 ---
 
@@ -182,3 +213,19 @@ for all wire shapes.
 ## Important: do not commit build artifacts
 
 `/dist/` is gitignored — never commit binaries or GoReleaser output. CI will reject tracked files in `dist/` or files larger than 1 MB.
+
+## Agent skills and project knowledge
+
+Development skills are installed in [`.agents/skills/`](.agents/skills/), pinned
+to an upstream commit with provenance in `sources.json`. The root `skills/`
+directory remains the Bitbottle consumer skill. See
+[the knowledge map](docs/agents/README.md) for current docs and setup status. For planning and shipment, follow [work tracking](docs/workflows/work-tracking.md); keep GitHub Issues authoritative and the local scope index compact.
+Claude's tracked `diagnosing-bugs`, `tdd`, and `retro` entries under
+`.claude/skills/` are relative symlinks to the canonical folders. Keep skill
+folders canonical under `.agents/skills/`, keep cross-skill references
+repository-root-relative, and keep `retro` explicit-only.
+
+The custom autonomous iteration loop is retired. Its original procedures,
+reports, and early specifications are indexed in [project history](docs/history/README.md).
+Completed local sessions and runtime snapshots remain ignored; do not commit
+private state. Keep `make test-scripts` and the validation tools covered by CI.
