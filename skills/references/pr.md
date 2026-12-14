@@ -155,9 +155,10 @@ Flags: `--user ACCOUNT_ID` (required), plus exactly one of `--approve`,
   merge request to ask the server to merge when checks pass. `--auto-off`
   cancels that request. On Cloud, `--auto-off` removes the PR from its merge
   queue. Check the PR state because a queued merge may already have completed.
-- Running `pr merge` (immediate) when the PR already has auto-merge queued
-  prompts "PR is queued for auto-merge. Cancel and merge now? [y/N]" on a
-  TTY; on non-TTY the auto-merge is silently cancelled first.
+- On Cloud, running a regular `pr merge` when the PR is already queued
+  returns `pr.merge.pending` and preserves queue membership. On Server/DC,
+  a TTY prompts before cancelling automatic merge, and non-TTY cancels the
+  automatic merge before submitting the regular merge.
 - `pr view` shows queue membership when the provider exposes it. Bitbucket
   Cloud does not expose the queued merge strategy through the PR read API.
 - `pr request-changes` is Cloud-only — Server/DC has no API for it.

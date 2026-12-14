@@ -27,13 +27,15 @@ Read before designing any new command, interface, package, transport, MCP tool, 
 Choose the project-local Matt Pocock skills in [`.agents/skills/`](.agents/skills/)
 for the requested task. The custom automatic iteration loop is retired; its
 procedures and command adapters are retained as historical evidence.
+Claude discovers the portable `diagnosing-bugs`, `tdd`, and `retro` skills via
+relative symlinks in `.claude/skills/`; keep `.agents/skills/` canonical.
 
 - [`docs/agents/README.md`](docs/agents/README.md) — current knowledge map, skill setup status, and where new knowledge belongs.
 - [`docs/agent-primer.md`](docs/agent-primer.md) — required architectural reading for any subagent implementing a new scope.
 - [`docs/workflows/pre-merge-check.md`](docs/workflows/pre-merge-check.md) — required merge gate.
 - [`docs/workflows/acceptance.md`](docs/workflows/acceptance.md) — live acceptance setup, safety rules, and the manual Cloud auto-merge diagnostic, including an internal-route authentication probe; its observation does not change release readiness.
 - For CLI/MCP scenario coverage or release readiness, use [`docs/workflows/qa-matrix.md`](docs/workflows/qa-matrix.md): run the frozen critical release profile and track full-matrix gaps separately.
-- For release candidate checks, run the snapshot workflow in [`.github/workflows/release-dryrun.yml`](.github/workflows/release-dryrun.yml); [`scripts/smoke-release-candidate.py`](scripts/smoke-release-candidate.py) checks the exact archive, npm wrapper, and Docker image. The snapshot is not proof of published bytes.
+- For release candidate verification or publication, follow [`docs/release-process.md`](docs/release-process.md). Require the sealed candidate and all five native plus two Linux npm/Docker receipts; publish only those verified files after the exact-SHA Cloud gate passes.
 - Local command applicability needs explicit local success/error proof; a provider non-applicability reason alone is never coverage.
 - [`docs/history/README.md`](docs/history/README.md) — past designs, iteration reports, and ignored local records.
 
@@ -67,7 +69,7 @@ Single-context: root `GLOSSARY.md` (created lazily) and existing `docs/adr/`. Se
 ## Key rules for AI agents
 
 - **Branch + commits:** Start `feature/*` / `fix/*` / `docs/*` / `chore/*` branches from `main`, then open a PR to `main`. Never push directly to `main`. Use Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`).
-- **Cloud acceptance:** Keep credentials only in the `cloud-acceptance` GitHub Environment restricted to `main`; use separate bootstrap and actor credentials. Clean up only resources owned by the run manifest and verify cleanup independently. Skips never count as a live pass, and the actor account cannot serve as an independent reviewer.
+- **Cloud acceptance:** Keep credentials only in the `cloud-acceptance` GitHub Environment restricted to `main`; use separate bootstrap and actor credentials. Clean up only resources owned by the run manifest and verify cleanup independently. Skips never count as a live pass, and the actor account cannot serve as an independent reviewer. The Cloud merge queue draft uses a separate acceptance lane. See [acceptance](docs/workflows/acceptance.md#official-cloud-merge-queue-acceptance) for prerequisites and rollout blockers.
 - **Lint:** `make setup` once per clone, then `make lint` before pushing. The pre-push hook runs lint; the pre-commit hook checks gofmt.
 - **HTTP:** use `http.NewRequestWithContext` + `client.Do` — never `client.Get/Head/Post` (`noctx` linter).
 - **Output:** always via `f.IOStreams`, never `os.Stdout`/`fmt.Println`.
@@ -106,11 +108,10 @@ add the schema to the corresponding `openapi.yaml`, run `make gen`, and use the
 generated type. The gen packages are adapter-internal: `api/backend/`, `api/internal/`,
 and `pkg/cmd/` must never import them (enforced by `depguard`).
 
-## Release pipeline (automated)
+## Release pipeline
 
-1. Merge `feat:`/`fix:` PR to `main`
-2. Release Please opens a release PR automatically
-3. Merge release PR → GoReleaser builds binaries, publishes GitHub release, pushes Docker images, publishes to npm (with `README.md` bundled)
+Release Please manages version PRs. For verification dispatches, publication guards,
+and evidence requirements, follow [`docs/release-process.md`](docs/release-process.md).
 
 ## paging.Collect[T]
 

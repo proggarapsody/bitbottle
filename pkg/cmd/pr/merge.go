@@ -3,6 +3,7 @@ package pr
 import (
 	"bufio"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -31,6 +32,8 @@ func NewCmdPRMerge(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
+			_, hasMergeQueue := client.(backend.PRMergeQueueEnqueuer)
+
 			// --auto-off: cancel a queued auto-merge.
 			if autoOff {
 				if err := client.DisableAutoMerge(ref.Project, ref.Slug, prID); err != nil {
@@ -54,17 +57,28 @@ func NewCmdPRMerge(f *factory.Factory) *cobra.Command {
 				if err := client.EnableAutoMerge(ref.Project, ref.Slug, prID, strategy); err != nil {
 					return err
 				}
-				fmt.Fprintf(f.IOStreams.Out, "Auto-merge requested for pull request #%d (%s)\n", prID, strategy)
+				if hasMergeQueue {
+					fmt.Fprintf(f.IOStreams.Out, "Auto-merge requested for pull request #%d (%s)\n", prID, strategy)
+				} else {
+					fmt.Fprintf(f.IOStreams.Out, "Queued pull request #%d for auto-merge (%s)\n", prID, strategy)
+				}
 				return nil
 			}
 
-			// Normal merge path. If the PR has auto-merge queued, prompt before
-			// overriding it (race-condition guard).
+			// An ordinary merge leaves existing Cloud queue entries in place.
+			// On Server/DC, prompt before overriding automatic merge.
 			current, err := client.GetPR(ref.Project, ref.Slug, prID)
 			if err != nil {
 				return err
 			}
 			if current.AutoMerge != nil && current.AutoMerge.Enabled {
+				if hasMergeQueue {
+					return &backend.DomainError{
+						Kind: backend.ErrConflict, Code: backend.CodePRMergePending,
+						Host: ref.Host, Resource: "pull request", ID: strconv.Itoa(prID),
+						Message: "the pull request is already in the merge queue",
+					}
+				}
 				if f.IOStreams.IsStdoutTTY() {
 					fmt.Fprint(f.IOStreams.Out, "PR is queued for auto-merge. Cancel and merge now? [y/N] ")
 					reader := bufio.NewReader(f.IOStreams.In)

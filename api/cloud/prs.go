@@ -95,21 +95,29 @@ func (c *Client) MergePR(ns, slug string, id int, in backend.MergePRInput) (back
 	}
 	var w cloudgen.CloudPullRequest
 	path := fmt.Sprintf("/repositories/%s/%s/pullrequests/%d/merge", ns, slug, id)
-	if err := c.postJSON(path, body, &w); err != nil && !errors.Is(err, io.EOF) {
-		return backend.PullRequest{}, stampPRMerge(err, id)
-	}
-	pr := toPRDomain(w)
-	if pr.State == "" {
-		var err error
-		pr, err = c.GetPR(ns, slug, id)
-		if err != nil {
-			return backend.PullRequest{}, err
+	err := c.postJSON(path, body, &w)
+	// An empty successful response does not confirm completion. Read the PR
+	// once; malformed JSON and other transport errors must still surface.
+	if err == io.EOF {
+		pr, readErr := c.GetPR(ns, slug, id)
+		if readErr != nil {
+			return backend.PullRequest{}, readErr
 		}
+		if pr.State == "MERGED" {
+			return pr, nil
+		}
+	} else if err != nil {
+		return backend.PullRequest{}, stampPRMerge(err, id)
+	} else if w.State == "MERGED" {
+		return toPRDomain(w), nil
 	}
-	if pr.State != "MERGED" {
-		return pr, c.queueError(backend.CodePRMergePending, id, "the pull request has not finished merging")
+	return backend.PullRequest{}, &backend.DomainError{
+		Kind:     backend.ErrConflict,
+		Code:     backend.CodePRMergePending,
+		Host:     hostFromURL(c.baseURL),
+		Resource: "pull request", ID: strconv.Itoa(id),
+		Message: "merge completion is not confirmed",
 	}
-	return pr, nil
 }
 
 // ApprovePR approves a PR on behalf of the authenticated user.

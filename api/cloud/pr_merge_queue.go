@@ -56,19 +56,25 @@ func (c *Client) queueContains(ns, slug, uuid string, id int) (bool, error) {
 	return item != nil, err
 }
 
-// EnableAutoMerge requires a destination queue before submitting the ordinary
-// merge operation: without that guard the same endpoint can merge immediately.
+// EnableAutoMerge requests automatic merge through the Cloud merge queue.
 func (c *Client) EnableAutoMerge(ns, slug string, id int, strategy string) error {
+	_, err := c.EnqueuePR(ns, slug, id, strategy)
+	return err
+}
+
+// EnqueuePR requires an active destination queue before submitting the merge
+// operation and reports the outcome observed during queue confirmation.
+func (c *Client) EnqueuePR(ns, slug string, id int, strategy string) (backend.PullRequest, error) {
 	pr, err := c.GetPR(ns, slug, id)
 	if err != nil {
-		return err
+		return backend.PullRequest{}, err
 	}
 	if pr.State != "OPEN" {
-		return c.queueError(backend.CodePRTerminalState, id, "automatic merge requires an open pull request")
+		return backend.PullRequest{}, c.queueError(backend.CodePRTerminalState, id, "automatic merge requires an open pull request")
 	}
 	queues, err := c.mergeQueues(ns, slug, pr.ToBranch)
 	if err != nil {
-		return err
+		return backend.PullRequest{}, err
 	}
 	var uuid string
 	for _, queue := range queues {
@@ -78,7 +84,7 @@ func (c *Client) EnableAutoMerge(ns, slug string, id int, strategy string) error
 		}
 	}
 	if uuid == "" {
-		return c.queueError(backend.CodePRMergeQueueRequired, id, "no active merge queue is configured for destination branch "+pr.ToBranch)
+		return backend.PullRequest{}, c.queueError(backend.CodePRMergeQueueRequired, id, "no active merge queue is configured for destination branch "+pr.ToBranch)
 	}
 	mapped := strategy
 	switch strategy {
@@ -88,7 +94,7 @@ func (c *Client) EnableAutoMerge(ns, slug string, id int, strategy string) error
 		mapped = "rebase_merge"
 	}
 	if err := c.postJSON(fmt.Sprintf("%s/pullrequests/%d/merge", queueRepoPath(ns, slug), id), cloudgen.CloudMergePullRequest{MergeStrategy: &mapped}, nil); err != nil {
-		return stampPRMerge(err, id)
+		return backend.PullRequest{}, stampPRMerge(err, id)
 	}
 	for attempt, deadline := 0, time.Now().Add(30*time.Second); time.Now().Before(deadline); attempt++ {
 		if attempt > 0 {
@@ -96,29 +102,30 @@ func (c *Client) EnableAutoMerge(ns, slug string, id int, strategy string) error
 		}
 		item, err := c.queueEntry(ns, slug, uuid, id)
 		if err != nil {
-			return err
+			return backend.PullRequest{}, err
 		}
 		if item != nil {
 			if item.Status != nil {
 				switch *item.Status {
 				case "QUEUED", "PROCESSING", "AWAITING_MERGE", "MERGE_IN_PROGRESS":
-					return nil
+					pr.AutoMerge = &backend.AutoMergeState{Enabled: true}
+					return pr, nil
 				}
 			}
-			return c.queueError(backend.CodePRMergeQueueUnconfirmed, id, "merge queue entry is being removed or has an unconfirmed lifecycle state")
+			return backend.PullRequest{}, c.queueError(backend.CodePRMergeQueueUnconfirmed, id, "merge queue entry is being removed or has an unconfirmed lifecycle state")
 		}
 		current, err := c.GetPR(ns, slug, id)
 		if err != nil {
-			return err
+			return backend.PullRequest{}, err
 		}
 		if current.State == "MERGED" {
-			return nil
+			return current, nil
 		}
 		if current.State != "OPEN" {
-			return c.queueError(backend.CodePRTerminalState, id, "pull request closed before queueing could be confirmed")
+			return backend.PullRequest{}, c.queueError(backend.CodePRTerminalState, id, "pull request closed before queueing could be confirmed")
 		}
 	}
-	return c.queueError(backend.CodePRMergeQueueUnconfirmed, id, "merge request accepted but queue membership was not confirmed")
+	return backend.PullRequest{}, c.queueError(backend.CodePRMergeQueueUnconfirmed, id, "merge request accepted but queue membership was not confirmed")
 }
 
 // DisableAutoMerge searches every queue state because a draining or suspended

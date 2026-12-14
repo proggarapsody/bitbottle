@@ -1134,7 +1134,18 @@
     "github.com/proggarapsody/bitbottle/internal/acceptancecloud/TestAPIClient_RefusesRedirects",
     "github.com/proggarapsody/bitbottle/internal/acceptancecloud/TestFilteredEnv_DropsInheritedCloudAndPrivilegedValues",
     "github.com/proggarapsody/bitbottle/internal/acceptancecloud/TestMCPTransport_SpawnedChildReceivesOnlyAllowlistedEnvironment",
-    "github.com/proggarapsody/bitbottle/test/contract/TestPublicCriticalCommitFilesFromCurrentRepo"
+    "github.com/proggarapsody/bitbottle/test/contract/TestPublicCriticalCommitFilesFromCurrentRepo",
+    "github.com/proggarapsody/bitbottle/test/contract/TestPublicCriticalCloudAutoMergeRequiresQueue",
+    "github.com/proggarapsody/bitbottle/pkg/cmd/mcp/TestMCPPublicCoreMatrix",
+    "github.com/proggarapsody/bitbottle/test/contract/TestPublicCriticalPRMergeRejectsInvalidInput",
+    "github.com/proggarapsody/bitbottle/test/contract/TestPublicCriticalPRMergeFailurePreservesSourceBranch",
+    "github.com/proggarapsody/bitbottle/pkg/cmd/mcp/TestMCPPublicCriticalHTTP_CloudCommentLifecycle",
+    "github.com/proggarapsody/bitbottle/pkg/cmd/mcp/TestMCPPublicCriticalHTTP_ServerCommentConcurrency",
+    "github.com/proggarapsody/bitbottle/pkg/cmd/mcp/TestMCPPublicCriticalHTTP_OrdinaryMerge",
+    "github.com/proggarapsody/bitbottle/internal/acceptancecloud/TestRun_SanitizesCredentialsFromReturnedAndPersistedReport"
   ],
-  "schema": 1
+  "schema": 1,
+  "deferred_features": {
+    "cloud_auto_merge": "Queue rollout is blocked. Hermetic CLI --auto/--auto-off and MCP auto=true require an active queue with actionable hints and zero mutations when it is missing. Ordinary merges and Server/DC behavior remain mandatory."
+  }
 }

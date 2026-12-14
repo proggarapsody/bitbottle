@@ -25,6 +25,12 @@ type PRMerger interface {
 	DisableAutoMerge(ns, slug string, id int) error
 }
 
+// PRMergeQueueEnqueuer submits a pull request to a provider's merge queue and
+// returns the confirmed PR state. Bitbucket Cloud implements this capability.
+type PRMergeQueueEnqueuer interface {
+	EnqueuePR(ns, slug string, id int, strategy string) (PullRequest, error)
+}
+
 // PRApprover approves a pull request.
 type PRApprover interface {
 	ApprovePR(ns, slug string, id int) error

@@ -39,7 +39,12 @@ func RunMergeQueue(ctx context.Context, cfg Config, progress io.Writer) (report 
 		countReport(&report)
 		if e := writeReport(cfg.ReportDir, report); e != nil {
 			retErr = errors.Join(retErr, e)
+			if report.Status == "pass" {
+				report.Status = "infrastructure_failure"
+			}
+			report.Error = sanitize(retErr.Error(), cfg.BootstrapToken, cfg.ActorToken)
 		}
+		retErr = sanitizeError(retErr, cfg.BootstrapToken, cfg.ActorToken)
 	}()
 	if err := validate(cfg); err != nil {
 		return report, err
@@ -210,7 +215,7 @@ func RunMergeQueue(ctx context.Context, cfg Config, progress io.Writer) (report 
 		return report, err
 	}
 	pipelineIDs := map[int]string{}
-	queued := func(id int, want bool) error {
+	queuePresent := func(checkCtx context.Context, id int) (bool, error) {
 		var item struct {
 			Pipeline struct {
 				UUID string `json:"uuid"`
@@ -219,22 +224,29 @@ func RunMergeQueue(ctx context.Context, cfg Config, progress io.Writer) (report 
 				ID int `json:"id"`
 			} `json:"pullrequest"`
 		}
-		status, e := api.json(ctx, "GET", root+"/merge-queues/"+esc(queue)+fmt.Sprintf("/queue/%d", id), nil, &item)
-		if !want && status == http.StatusNotFound {
-			return nil
+		status, e := api.json(checkCtx, "GET", root+"/merge-queues/"+esc(queue)+fmt.Sprintf("/queue/%d", id), nil, &item)
+		if status == http.StatusNotFound {
+			return false, nil
 		}
 		if e != nil {
-			return e
-		}
-		if !want {
-			return errors.New("cancelled PR still appears in queue")
+			return false, e
 		}
 		if item.Pipeline.UUID != "" {
 			pipelineIDs[id] = item.Pipeline.UUID
-			report.Checks[fmt.Sprintf("queue_pipeline_%d", id)] = Check{Status: "observed", Detail: item.Pipeline.UUID}
+			report.Checks[fmt.Sprintf("queue_pipeline_%d", id)] = Check{Status: "observed", Detail: sanitize(item.Pipeline.UUID, cfg.BootstrapToken, cfg.ActorToken)}
 		}
 		if item.PullRequest.ID != id {
-			return errors.New("queued PR identity mismatch")
+			return false, errors.New("queued PR identity mismatch")
+		}
+		return true, nil
+	}
+	assertQueued := func(checkCtx context.Context, id int, want bool) error {
+		present, err := queuePresent(checkCtx, id)
+		if err != nil {
+			return err
+		}
+		if present != want {
+			return fmt.Errorf("PR %d queue membership is %t, expected %t", id, present, want)
 		}
 		return nil
 	}
@@ -242,13 +254,13 @@ func RunMergeQueue(ctx context.Context, cfg Config, progress io.Writer) (report 
 		if _, e := cli(positive, "--auto"); e != nil {
 			return e
 		}
-		if e := queued(positive, true); e != nil {
+		if e := assertQueued(ctx, positive, true); e != nil {
 			return e
 		}
 		if _, e := cli(positive, "--auto-off"); e != nil {
 			return e
 		}
-		if e := queued(positive, false); e != nil {
+		if e := assertQueued(ctx, positive, false); e != nil {
 			return e
 		}
 		wait, cancel := context.WithTimeout(ctx, 90*time.Second)
@@ -256,7 +268,7 @@ func RunMergeQueue(ctx context.Context, cfg Config, progress io.Writer) (report 
 		if e := queueHoldOpen(wait, 5*time.Second, func() error { return open(positive) }); e != nil {
 			return e
 		}
-		return queued(positive, false)
+		return assertQueued(ctx, positive, false)
 	}); err != nil {
 		report.Status = "product_failure"
 		return report, err
@@ -274,7 +286,7 @@ func RunMergeQueue(ctx context.Context, cfg Config, progress io.Writer) (report 
 				return false, e
 			}
 			if pipelineIDs[positive] == "" && s == "OPEN" {
-				if e := queued(positive, true); e != nil {
+				if _, e := queuePresent(wait, positive); e != nil {
 					return false, e
 				}
 			}
@@ -322,7 +334,7 @@ func RunMergeQueue(ctx context.Context, cfg Config, progress io.Writer) (report 
 				return false, e
 			}
 			if pipelineIDs[negative] == "" {
-				if e := queued(negative, true); e != nil {
+				if _, e := queuePresent(wait, negative); e != nil {
 					return false, e
 				}
 				if pipelineIDs[negative] == "" {
@@ -345,16 +357,17 @@ func RunMergeQueue(ctx context.Context, cfg Config, progress io.Writer) (report 
 				if pipeline.State.Result.Name != "FAILED" {
 					return false, fmt.Errorf("negative queue pipeline result %s", pipeline.State.Result.Name)
 				}
-				return true, nil
+				present, err := queuePresent(wait, negative)
+				if err != nil || present {
+					return false, err
+				}
+				return true, open(negative)
 			}
 			return false, nil
 		}); e != nil {
 			return e
 		}
-		if e := queued(negative, false); e != nil {
-			return e
-		}
-		return open(negative)
+		return nil
 	}); err != nil {
 		report.Status = "product_failure"
 		return report, err

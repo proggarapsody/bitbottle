@@ -143,8 +143,10 @@ provider pass.
 
 ## Official Cloud merge queue acceptance
 
-`.github/workflows/cloud-merge-queue.yml` is the live acceptance for the
-public Bitbucket Cloud merge queue API and the CLI queue flow. Dispatch it from
+`.github/workflows/cloud-merge-queue.yml` defines live acceptance for the
+public Bitbucket Cloud merge queue API and the CLI queue flow. This draft
+requires provider enforcement of queue-only submission to prevent an
+immediate merge after a queue or destination branch change. Dispatch it from
 `main`; it uses the `cloud-acceptance` Environment, fixed `bitbottle-qa-lab`
 workspace and `BBQA` project, separate actor and bootstrap credentials, and a
 manifest containing only resources owned by that run. Cleanup is independently
@@ -159,10 +161,12 @@ report; the QA workspace must first allow queue setup for its plan.
 
 The run first proves that `pr merge --auto` fails clearly and leaves a PR open
 when no active queue exists. It then prints the temporary repository and queue
-settings URLs. An operator must activate the printed `bbqa-queue` for `main`
-within 15 minutes. The harness verifies queueing and cancellation, confirms the
-cancelled PR remains open for 90 seconds, then requeues it and waits for its
-real queue pipeline to pass and merge. A second PR deliberately fails its queue
+settings URLs. Within 15 minutes, an operator must enable Pipelines for the
+temporary repository under **Repository settings > Pipelines > Settings**,
+then activate `bbqa-queue` for `main` at the printed queue settings URL. The
+harness verifies queueing and cancellation, confirms the cancelled PR remains
+open for 90 seconds, then requeues it and waits for its pipeline to pass and
+merge. A second PR deliberately fails its queue
 pipeline; it must remain open and leave the queue. The pipeline waits 60
 seconds before reading the fixture result file, so queue builds exercise the
 same public pipeline path as other runs. A missing queue, unexpected merge,

@@ -21,7 +21,8 @@
    when the backend doesn't implement the capability. Mirror this shape
    exactly when adding a Cloud-only or Server-only capability. New
    interfaces go in `client_<feature>.go` — do **not** add them to
-   `client.go`.
+   `client.go`. The Cloud `PRMergeQueueEnqueuer` returns the provider-observed
+   result alongside the classic error-only `PRMerger` request.
 
 2. **`api/backend/types.go`** — domain type vocabulary. Add new types
    here, keep JSON tags only when the public CLI/MCP contract needs a

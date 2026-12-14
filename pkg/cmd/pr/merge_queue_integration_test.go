@@ -171,3 +171,27 @@ func TestPRView_CloudReportsQueueMembershipWithoutUnknownStrategy(t *testing.T) 
 	assert.NotContains(t, out.String(), "enabled ()")
 	qamatrix.Record(t, qamatrix.Scenario{Operation: "cli:bitbottle pr view", Backend: "cloud", Outcome: "success", Assertions: []string{"output", "input", "effect"}, Flags: []string{"--repo"}})
 }
+
+func TestPRMerge_CloudAlreadyQueuedDoesNotMutate(t *testing.T) {
+	var requests []string
+	const path = "/repositories/MYWORKSPACE/myrepo/pullrequests/42"
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests = append(requests, r.Method+" "+r.URL.Path)
+		if r.Method != http.MethodGet || r.URL.Path != path {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL)
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"id":42,"state":"OPEN","queued":true,"destination":{"branch":{"name":"main"}}}`)
+	}))
+	t.Cleanup(srv.Close)
+
+	cmd, out := newCloudMergeQueueCommand(t, srv)
+	cmd.SetArgs([]string{"merge", "42", "--squash"})
+	var de *backend.DomainError
+	require.ErrorAs(t, cmd.Execute(), &de)
+	assert.Equal(t, backend.CodePRMergePending, de.Code)
+	assert.Empty(t, out.String())
+	assert.Equal(t, []string{"GET " + path}, requests)
+}

@@ -102,27 +102,6 @@ A row needs: backend it applies to · the rule · the symptom when violated
 - **How to honor:** route every `List*` through `paging.Collect` with the
   adapter's `Paginator`. Never hand-roll page-walking.
 
-## BQ-6 — Cloud automatic merge requires an active merge queue
-
-- **Applies to:** Bitbucket Cloud `pr merge --auto` and `--auto-off`.
-- **Rule:** use the public merge-queue API. Before submitting a merge request,
-  confirm that the destination branch has an `ACTIVE` queue; after submitting,
-  confirm that the PR appears in that queue or that it has already merged.
-  Cancellation must inspect queues in every state, including `DRAINING`, and
-  confirm the PR is absent while still open.
-- **Symptom when violated:** the former Cloud `/pullrequests/{id}/auto-merge`
-  route returned 404 in the diagnostic run, and an unguarded POST to the
-  ordinary merge endpoint can merge immediately when no queue is active.
-- **Evidence:** the dated public API research at
-  `docs/quality/2026-10-20-cloud-auto-merge-api.md` records the official
-  queue contract and the unresolved live boundary. The implementation guards
-  the POST and reads queue membership back in `api/cloud/pr_merge_queue.go`;
-  hermetic HTTP tests do not establish provider behavior.
-- **How to honor:** keep the active-queue check, queue membership verification,
-  and cancellation readback. Treat `pr.merge.queue_required` as a pre-mutation
-  error. Live Cloud acceptance remains unverified until the QA workspace
-  permits queue setup and the bootstrap credential passes its Pipelines read
-  preflight. Server/DC retains its separate classic `autoMerge` request field.
 
 ---
 
@@ -144,3 +123,35 @@ hand-rolled (a bespoke fake would just re-encode our assumptions):
   backend" instead of bare "shipped".
 
 Historical initiative detail is preserved in `docs/history/backlog/2026-10-06-BACKLOG.md`; gates already landed in #658.
+
+## BQ-6 — Cloud auto-merge: diagnostic assumptions do not establish a release contract
+
+- **Applies to:** Cloud `EnableAutoMerge` / `DisableAutoMerge`, CLI `--auto` / `--auto-off`, MCP `merge_pr` with `auto=true`.
+- **Rule:** earlier assumptions that Cloud auto-merge was categorically unsupported, or merely required beta enrollment/admin changes, are superseded. Browser success and internal endpoint responses do not prove token-native CLI behavior. The 2026-10-20 release deferred Cloud auto-merge and used `pr.automerge.unavailable` before HTTP. The queue draft is governed by BQ-7.
+- **Evidence:** [dated API investigation](quality/2026-10-20-cloud-auto-merge-api.md) distinguishes browser behavior, hosted diagnostics and unconfirmed token flow.
+- **How to honor:** preserve typed errors and actionable hints in each supported path. **DC не проверен live**.
+
+## BQ-7 - Cloud automatic merge requires an active merge queue
+
+- **Applies to:** Bitbucket Cloud `pr merge --auto` and `--auto-off`.
+- **Rule:** use the public merge-queue API. Before submitting a merge request,
+  confirm that the destination branch has an `ACTIVE` queue; after submitting,
+  confirm that the PR appears in that queue or that it has already merged.
+  Cancellation must inspect queues in every state, including `DRAINING`, and
+  confirm the PR is absent while still open.
+- **Symptom when violated:** the former Cloud `/pullrequests/{id}/auto-merge`
+  route returned 404 in the diagnostic run, and an unguarded POST to the
+  ordinary merge endpoint can merge immediately when no queue is active.
+- **Evidence:** the dated public API research at
+  `docs/quality/2026-10-20-cloud-auto-merge-api.md` records the official
+  queue contract and the unresolved live boundary. The implementation guards
+  the POST and reads queue membership back in `api/cloud/pr_merge_queue.go`;
+  hermetic HTTP tests do not establish provider behavior.
+- **How to honor:** keep the active-queue check, queue membership verification,
+  and cancellation readback. Treat `pr.merge.queue_required` as a pre-mutation
+  error. Live Cloud acceptance remains unverified until the QA workspace
+  permits queue setup and the bootstrap credential passes its Pipelines read
+  preflight. A queue can deactivate or the PR can retarget between the queue
+  read and the merge POST. The draft must remain blocked until the provider can
+  enforce queue-only submission at write time. Server/DC retains its separate
+  classic `autoMerge` request field.

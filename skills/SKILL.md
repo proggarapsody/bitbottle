@@ -113,6 +113,13 @@ on the host entry in `hosts.yml` (see `references/auth.md`).
 
 ## Cloud vs Server/DC
 
+Cloud `pr merge --auto` and MCP `merge_pr auto=true` require an active merge
+queue for the destination branch. Cloud `--auto-off` removes the PR from its
+queue. A regular Cloud merge reports `pr.merge.pending` when the PR is already
+queued. Server/DC implements automatic merge through its versioned PR API.
+See [pull request workflows](references/pr.md).
+
+
 | | Cloud (`bitbucket.org`) | Server/DC (self-hosted) |
 |---|---|---|
 | Auth context flag | `--email you@…` | `--username your.user` |
